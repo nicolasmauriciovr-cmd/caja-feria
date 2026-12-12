@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caja de feria</title>
+<meta name="claude:search" content="Caja de feria es una app para registrar ventas en ferias y eventos desde el celular, sin computador y sin internet. Se elige el producto del catálogo, se indica la cantidad y el medio de pago, y al final del día se baja un Excel con las salidas listo para pegar en la hoja Movimientos de una planilla de inventario. Funciona como un punto de venta simple o caja registradora móvil.">
+<meta name="theme-color" content="#e3120b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mut:light-dark(#5b6670,#9aa9b2);--red:#e3120b;--sl:light-dark(#2e6f8e,#7cb8d6);--pan:light-dark(#e3ecf0,#1a2830);--line:light-dark(#d3dde2,#2a3a44);--ok:light-dark(#1d7a46,#5fd08f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(26px,6vw,36px)}h2{font-size:22px;margin:18px 0 8px}
+header{display:flex;align-items:center;gap:12px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+header .tab{background:var(--red);width:12px;align-self:stretch;border-radius:0 0 3px 3px;margin-top:-14px}
+header .ev{font-size:14px;color:var(--mut)}
+main{max-width:900px;margin:0 auto;padding:0 16px}
+button,input,select{font:inherit;color:inherit}
+input,select{font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--pan);cursor:pointer;font-weight:600}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.sec{background:var(--sl);border-color:var(--sl);color:light-dark(#fff,#10191e)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sl);outline-offset:2px}
+button:disabled{opacity:.45}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 140px}
+.search{position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:2}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.p{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px;min-height:92px;background:var(--pan);border:2px solid transparent;font-weight:400}
+.p b{font-weight:600;line-height:1.25}
+.p .m{font-size:13px;color:var(--mut)}
+.p .pr{font-weight:700;margin-top:auto}
+.p.in{border-color:var(--red)}
+.p.low .m:last-child{color:var(--red)}
+.cart{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--bg);border-top:3px solid var(--red);box-shadow:0 -6px 20px #0002;z-index:5;max-height:62vh;overflow:auto}
+.cart .in{max-width:900px;margin:0 auto;padding:10px 16px 12px}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.li .n{font-weight:600;line-height:1.25}
+.li .s{font-size:13px;color:var(--mut)}
+.qty{display:flex;align-items:center;gap:4px}
+.qty button{width:44px;padding:0;font-size:20px}
+.qty input{width:64px;text-align:center}
+.tot{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0}
+.tot b{font-size:28px;font-family:"Source Serif 4",Georgia,serif}
+.pay{display:flex;gap:6px}.pay button{flex:1;font-weight:500}.pay button.on{background:var(--sl);color:light-dark(#fff,#10191e);border-color:var(--sl)}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{border:0;border-radius:0;background:none;min-height:64px;font-size:13px;font-weight:600;color:var(--mut);border-top:3px solid transparent}
+nav button.on{color:var(--ink);border-top-color:var(--red)}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.kpi div{background:var(--pan);padding:10px 12px;border-radius:8px}
+.kpi b{display:block;font-size:clamp(18px,5vw,24px);overflow-wrap:anywhere;font-family:"Source Serif 4",Georgia,serif}
+.kpi span{font-size:13px;color:var(--mut)}
+.sale{border-bottom:1px solid var(--line);padding:10px 0}
+.sale .h{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.sale .d{font-size:14px;color:var(--mut)}
+.sale.x{opacity:.5;text-decoration:line-through}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.bar i{display:block;height:12px;background:var(--sl);border-radius:2px}
+.note{font-size:14px;color:var(--mut)}
+.box{background:var(--pan);border-radius:8px;padding:12px 14px;margin:10px 0}
+.box ol{margin:6px 0 0;padding-left:20px}
+.prod{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.empty{padding:28px 0;text-align:center;color:var(--mut)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:20;font-weight:600;max-width:90vw}
+dialog{border:0;border-radius:12px;padding:18px;width:min(440px,92vw);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#0008}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){.p:active{transform:scale(.97)}}
+</style>
+</head>
+<body>
+<header><span class="tab"></span><div><h1 id="biz">Caja de feria</h1><div class="ev" id="evlbl">Sin evento</div></div></header>
+<main>
+<section id="v-vender"></section>
+<section id="v-ventas" hidden></section>
+<section id="v-productos" hidden></section>
+<section id="v-exportar" hidden></section>
+</main>
+<div class="cart" id="cart" hidden></div>
+<nav id="nav">
+<button data-v="vender" class="on">Vender</button>
+<button data-v="ventas">Ventas</button>
+<button data-v="productos">Productos</button>
+<button data-v="exportar">Exportar</button>
+</nav>
+<dialog id="dlg"></dialog>
+<input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<script>
+{
+/* ---------- estado ---------- */
+const KEY='cajaFeria.v1';
+const DEMO=[['P001','Arroz grado 1 (1 kg)','Abarrotes',1590,40],['P002','Aceite vegetal (1 L)','Abarrotes',2690,30],['P005','Bebida cola (1,5 L)','Bebidas',1790,48],['P006','Agua mineral (1,6 L)','Bebidas',990,36],['P007','Jugo néctar (1 L)','Bebidas',1290,24]];
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.products)S={biz:'Mi Negocio',event:'',format:'simple',seq:0,products:DEMO.map(([code,name,cat,price,stock])=>({code,name,cat,price,stock})),sales:[],demo:true,importedAt:null};
+let saveOk=true;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saveOk=true}catch(e){saveOk=false;toast('¡No se pudo guardar en el teléfono!')}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+let cart=[],pay='Efectivo',view='vender',q='';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+Math.round(n||0).toLocaleString('es-CL');
+const pad=n=>String(n).padStart(2,'0');
+const dayKey=d=>{d=new Date(d);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const hhmm=d=>{d=new Date(d);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const today=()=>dayKey(Date.now());
+const prod=code=>S.products.find(p=>p.code===code);
+let tt;function toast(m){let t=$('.toast');if(!t){t=document.createElement('div');t.className='toast';document.body.append(t)}t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2200)}
+
+/* ---------- vistas ---------- */
+function header(){$('#biz').textContent=S.biz||'Caja de feria';$('#evlbl').textContent=(S.event?S.event+' · ':'')+new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'})}
+
+function rVender(){
+  const list=S.products.filter(p=>!q||(p.code+' '+p.name+' '+(p.cat||'')).toLowerCase().includes(q.toLowerCase()));
+  const el=$('#v-vender');
+  if(!el.querySelector('.search')){
+    el.innerHTML=`<div class="search"><input id="q" type="search" placeholder="Buscar producto o código" autocomplete="off"></div>${S.demo?'<p class="note" id="demo">Estos productos son de ejemplo. Carga los tuyos en Productos.</p>':''}<div class="grid" id="grid"></div>`;
+    $('#q').addEventListener('input',e=>{q=e.target.value;rVender()});
+  }
+  const d=$('#demo');if(d)d.hidden=!S.demo;
+  $('#grid').innerHTML=list.length?list.map(p=>{const c=cart.find(l=>l.code===p.code);const low=p.stock!=null&&p.stock<=0;return`<button class="p${c?' in':''}${low?' low':''}" data-add="${esc(p.code)}"><b>${esc(p.name)}</b><span class="m">${esc(p.code)}${c?' · en carrito: '+c.qty:''}</span><span class="pr">${money(p.price)}</span>${p.stock!=null?`<span class="m">Quedan ${esc(p.stock)}</span>`:''}</button>`}).join(''):`<div class="empty">No hay productos${q?' con “'+esc(q)+'”':''}.</div>`;
+}
+
+function rCart(){
+  const c=$('#cart');
+  if(!cart.length||view!=='vender'){c.hidden=true;document.body.style.paddingBottom='';return}
+  c.hidden=false;
+  const tot=cart.reduce((a,l)=>a+l.qty*l.price,0);
+  c.innerHTML=`<div class="in">${cart.map((l,i)=>`<div class="li"><div><div class="n">${esc(l.name)}</div><div class="s">${money(l.price)} c/u · <a href="#" data-price="${i}">cambiar precio</a></div></div><div class="qty"><button data-dec="${i}" aria-label="Quitar uno">−</button><input inputmode="numeric" data-q="${i}" value="${l.qty}" aria-label="Cantidad"><button data-inc="${i}" aria-label="Agregar uno">+</button></div></div>`).join('')}
+  <div class="tot"><span>Total</span><b>${money(tot)}</b></div>
+  <div class="pay">${['Efectivo','Tarjeta','Transferencia'].map(m=>`<button data-pay="${m}" class="${m===pay?'on':''}">${m}</button>`).join('')}</div>
+  <div class="row" style="margin-top:10px"><button data-clear style="flex:0 0 auto">Vaciar</button><button class="pri" data-sell>Registrar venta</button></div></div>`;
+  document.body.style.paddingBottom=(c.offsetHeight+80)+'px';
+}
+
+function salesOf(day){return S.sales.filter(s=>dayKey(s.t)===day)}
+function rVentas(){
+  const days=[...new Set(S.sales.map(s=>dayKey(s.t)))].sort().reverse();
+  if(!rVentas.day||!days.includes(rVentas.day))rVentas.day=days[0]||today();
+  const ss=salesOf(rVentas.day),ok=ss.filter(s=>!s.void);
+  const tot=ok.reduce((a,s)=>a+s.total,0),units=ok.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+l.qty,0),0);
+  const byPay={};ok.forEach(s=>byPay[s.pay]=(byPay[s.pay]||0)+s.total);
+  const byP={};ok.forEach(s=>s.lines.forEach(l=>{byP[l.code]=byP[l.code]||{name:l.name,q:0};byP[l.code].q+=l.qty}));
+  const top=Object.values(byP).sort((a,b)=>b.q-a.q).slice(0,8),mx=top[0]?.q||1;
+  $('#v-ventas').innerHTML=`<h2>Ventas del día</h2>
+  ${days.length>1?`<select id="day">${days.map(d=>`<option ${d===rVentas.day?'selected':''} value="${d}">${new Date(d+'T12:00').toLocaleDateString('es-CL',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</option>`).join('')}</select>`:''}
+  <div class="kpi"><div><b>${money(tot)}</b><span>Total vendido</span></div><div><b>${ok.length}</b><span>Ventas</span></div><div><b>${units}</b><span>Unidades</span></div></div>
+  ${Object.keys(byPay).length?`<div class="box">${Object.entries(byPay).map(([k,v])=>`<div class="tot" style="margin:2px 0"><span>${esc(k)}</span><span>${money(v)}</span></div>`).join('')}</div>`:''}
+  ${top.length?`<h2>Lo más vendido</h2>${top.map(p=>`<div class="bar"><span>${esc(p.name)}</span><i style="width:${p.q/mx*100}%"></i><span>${p.q}</span></div>`).join('')}`:''}
+  <h2>Detalle</h2>
+  ${ss.length?ss.slice().reverse().map(s=>`<div class="sale${s.void?' x':''}"><div class="h"><span>${esc(s.doc)} · ${hhmm(s.t)}</span><span>${money(s.total)}</span></div><div class="d">${s.lines.map(l=>esc(l.qty+' × '+l.name)).join(', ')} · ${esc(s.pay)}${s.exported?' · exportada':''}${s.void?' · anulada':''}</div>${!s.void&&!s.exported?`<button data-void="${esc(s.id)}" style="margin-top:6px;min-height:36px;font-size:14px">Anular</button>`:''}</div>`).join(''):'<div class="empty">Todavía no hay ventas este día.</div>'}`;
+  const dd=$('#day');dd&&dd.addEventListener('change',e=>{rVentas.day=e.target.value;rVentas()});
+}
+
+function rProductos(){
+  $('#v-productos').innerHTML=`<h2>Catálogo</h2>
+  <div class="box"><b>Cargar desde tu planilla</b><p class="note" style="margin:4px 0 8px">Elige tu archivo de inventario (.xlsx). Se lee la hoja <i>Productos</i>: código, nombre, categoría, precio de venta y stock actual. Reemplaza el catálogo de la app.</p><button class="sec" data-import>Importar Excel</button>${S.importedAt?`<p class="note" style="margin:8px 0 0">Última carga: ${new Date(S.importedAt).toLocaleString('es-CL')}</p>`:''}</div>
+  <div class="row"><button data-new>Agregar producto</button></div>
+  ${S.products.map((p,i)=>`<div class="prod"><div><b>${esc(p.name)}</b><div class="note">${esc(p.code)} · ${money(p.price)}${p.stock!=null?' · stock '+esc(p.stock):''}</div></div><button data-edit="${i}" style="min-height:40px">Editar</button></div>`).join('')||'<div class="empty">Sin productos.</div>'}`;
+}
+
+function pending(){return S.sales.filter(s=>!s.void&&!s.exported)}
+function rExportar(){
+  const pe=pending(),lines=pe.reduce((a,s)=>a+s.lines.length,0);
+  $('#v-exportar').innerHTML=`<h2>Cierre del día</h2>
+  <div class="kpi"><div><b>${pe.length}</b><span>Ventas sin exportar</span></div><div><b>${lines}</b><span>Filas para Movimientos</span></div><div><b>${money(pe.reduce((a,s)=>a+s.total,0))}</b><span>Monto</span></div></div>
+  <label for="fmt">Tu planilla es</label>
+  <select id="fmt"><option value="simple" ${S.format==='simple'?'selected':''}>Control de Inventario Simple</option><option value="pro" ${S.format==='pro'?'selected':''}>Control de Inventario Pro</option></select>
+  <div class="row" style="margin-top:12px"><button class="pri" data-xlsx ${pe.length?'':'disabled'}>Bajar Excel</button><button data-copy ${pe.length?'':'disabled'}>Copiar filas</button></div>
+  <div class="row" style="margin-top:8px"><button data-mark ${pe.length?'':'disabled'}>Marcar como exportadas</button></div>
+  <div class="box"><b>Cómo pasarlo a tu planilla</b><ol>
+  <li>Abre el Excel que bajaste. La hoja <i>Movimientos</i> tiene las mismas columnas que la tuya, de A a ${S.format==='pro'?'H':'F'}.</li>
+  <li>Copia las filas (sin el encabezado) y pégalas en la primera fila vacía de <i>Movimientos</i> en tu planilla, en la columna A.</li>
+  <li>Tu planilla descuenta el stock sola. Las hojas <i>Resumen</i> y <i>Detalle</i> del archivo son para tu control de caja.</li>
+  <li>Vuelve aquí y toca <i>Marcar como exportadas</i> para no pegarlas dos veces.</li></ol>
+  <p class="note" style="margin:6px 0 0">“Copiar filas” copia lo mismo como texto, para pegarlo directo en Excel o Google Sheets desde el celular.</p></div>
+  <h2>Ajustes</h2>
+  <label for="bz">Nombre del negocio</label><input id="bz" value="${esc(S.biz)}">
+  <label for="ev">Evento o feria de hoy</label><input id="ev" value="${esc(S.event)}" placeholder="Ej: Feria navideña Plaza Ñuñoa">
+  <p class="note">El evento y el medio de pago quedan en la columna Observación de cada fila.</p>
+  <div class="row" style="margin-top:12px"><button data-purge>Borrar ventas ya exportadas</button></div>
+  ${saveOk?'':'<p style="color:var(--red)">Este navegador no está guardando datos. Instala la app para no perder ventas.</p>'}`;
+  $('#fmt').addEventListener('change',e=>{S.format=e.target.value;save();rExportar()});
+  $('#bz').addEventListener('change',e=>{S.biz=e.target.value.trim();save();header()});
+  $('#ev').addEventListener('change',e=>{S.event=e.target.value.trim();save();header()});
+}
+
+const R={vender:rVender,ventas:rVentas,productos:rProductos,exportar:rExportar};
+function go(v){view=v;for(const b of document.querySelectorAll('nav button'))b.classList.toggle('on',b.dataset.v===v);for(const k in R)$('#v-'+k).hidden=k!==v;R[v]();rCart();scrollTo(0,0)}
+
+/* ---------- acciones ---------- */
+function add(code){const p=prod(code);if(!p)return;const l=cart.find(l=>l.code===code);if(l)l.qty++;else cart.push({code:p.code,name:p.name,price:+p.price||0,qty:1});rVender();rCart()}
+function sell(){
+  cart=cart.filter(l=>l.qty>0);if(!cart.length)return;
+  const now=Date.now();S.seq=(S.seq||0)+1;
+  const s={id:now.toString(36)+Math.random().toString(36).slice(2,6),doc:'V-'+String(S.seq).padStart(4,'0'),t:now,event:S.event,pay,lines:cart.map(l=>({...l})),total:cart.reduce((a,l)=>a+l.qty*l.price,0)};
+  S.sales.push(s);s.lines.forEach(l=>{const p=prod(l.code);if(p&&p.stock!=null)p.stock-=l.qty});
+  save();cart=[];pay='Efectivo';toast(s.doc+' registrada · '+money(s.total));rVender();rCart();
+}
+function voidSale(id){const s=S.sales.find(s=>s.id===id);if(!s)return;dialog(`<h2>¿Anular ${esc(s.doc)}?</h2><p>${money(s.total)}. El stock vuelve a la app y la venta no se exporta.</p>`,'Anular',()=>{s.void=true;s.lines.forEach(l=>{const p=prod(l.code);if(p&&p.stock!=null)p.stock+=l.qty});save();rVentas()})}
+
+function dialog(html,okTxt,onOk){const d=$('#dlg');d.innerHTML=`<form method="dialog">${html}<div class="row" style="margin-top:14px"><button value="no">Cancelar</button><button class="pri" value="ok">${esc(okTxt)}</button></div></form>`;d.onclose=()=>{if(d.returnValue==='ok')onOk(d)};d.returnValue='';d.showModal()}
+
+function editProd(i){
+  const p=i==null?{code:'',name:'',cat:'',price:'',stock:''}:S.products[i];
+  dialog(`<h2>${i==null?'Nuevo producto':'Editar producto'}</h2>
+  <label>Código (igual que en tu planilla)</label><input name="code" value="${esc(p.code)}" required>
+  <label>Nombre</label><input name="name" value="${esc(p.name)}" required>
+  <label>Precio de venta</label><input name="price" inputmode="numeric" value="${esc(p.price)}">
+  <label>Stock (opcional)</label><input name="stock" inputmode="numeric" value="${esc(p.stock??'')}">
+  ${i!=null?'<label><input type="checkbox" name="del" style="width:auto;min-height:0"> Eliminar este producto</label>':''}`,'Guardar',d=>{
+    const f=n=>d.querySelector(`[name=${n}]`);const code=f('code').value.trim(),name=f('name').value.trim();
+    if(i!=null&&f('del').checked){S.products.splice(i,1)}
+    else{if(!code||!name){toast('Falta código o nombre');return}
+      if(S.products.some((x,j)=>x.code===code&&j!==i)){toast('Ese código ya existe');return}
+      const st=f('stock').value.trim();const np={code,name,cat:p.cat||'',price:num(f('price').value)||0,stock:st===''?null:num(st)};
+      if(i==null)S.products.push(np);else S.products[i]=np}
+    S.demo=false;save();rProductos()})
+}
+const num=v=>{if(typeof v==='number')return v;v=String(v??'').trim().replace(/[$\s]/g,'');if(/,\d{1,2}$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(/[.,](?=\d{3}\b)/g,'');const n=parseFloat(v);return isNaN(n)?null:n};
+
+/* ---------- filas para la planilla ---------- */
+function movRows(sales,fmt){
+  const rows=[];
+  sales.forEach(s=>s.lines.forEach(l=>{
+    const obs='Venta'+(s.event?' '+s.event:'')+' · '+s.pay;
+    const d=new Date(s.t),date=new Date(d.getFullYear(),d.getMonth(),d.getDate());
+    rows.push(fmt==='pro'?[date,'Salida',l.code,l.name,l.qty,null,s.doc,obs]:[date,'Salida',l.code,l.name,l.qty,obs]);
+  }));
+  return rows;
+}
+const HEAD={simple:['Fecha','Tipo','Código','Producto','Cantidad','Observación'],pro:['Fecha','Tipo','Código','Producto','Cantidad','Costo unitario (solo entradas)','Documento','Observación']};
+
+function buildWorkbook(sales){
+  const fmt=S.format,mov=[HEAD[fmt],...movRows(sales,fmt)];
+  const byP={},byPay={};let tot=0;
+  sales.forEach(s=>{tot+=s.total;byPay[s.pay]=(byPay[s.pay]||0)+s.total;s.lines.forEach(l=>{const k=l.code;byP[k]=byP[k]||[l.code,l.name,0,0];byP[k][2]+=l.qty;byP[k][3]+=l.qty*l.price})});
+  const days=[...new Set(sales.map(s=>dayKey(s.t)))];
+  const res=[[S.biz+' · cierre de ventas'],['Evento',[...new Set(sales.map(s=>s.event).filter(Boolean))].join(', ')||'—'],['Días',days.join(', ')],['Ventas',sales.length],['Total vendido',tot],[],['Código','Producto','Unidades','Monto'],...Object.values(byP).sort((a,b)=>b[3]-a[3]),[],['Medio de pago','Monto'],...Object.entries(byPay)];
+  const det=[['N° venta','Fecha','Hora','Evento','Medio de pago','Código','Producto','Cantidad','Precio unitario','Subtotal']];
+  sales.forEach(s=>s.lines.forEach(l=>{const d=new Date(s.t);det.push([s.doc,new Date(d.getFullYear(),d.getMonth(),d.getDate()),hhmm(s.t),s.event||'',s.pay,l.code,l.name,l.qty,l.price,l.qty*l.price])}));
+  return XLSX.write([{name:'Movimientos',rows:mov,widths:fmt==='pro'?[12,9,10,30,10,14,11,40]:[12,9,10,30,10,40]},{name:'Resumen',rows:res,widths:[14,30,12,14]},{name:'Detalle',rows:det,widths:[10,12,7,22,14,10,30,9,13,12]}]);
+}
+
+async function deliver(blob,name){
+  try{const dl=await dlCap;if(dl){await dl.save({filename:name,data:blob});return true}}catch(e){toast('Descarga cancelada');return false}
+  const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){try{await navigator.share({files:[file],title:name});return true}catch(e){if(e.name==='AbortError')return false}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);return true;
+}
+const dlCap=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
+
+async function exportX(){const pe=pending();if(!pe.length)return;const blob=buildWorkbook(pe);const ok=await deliver(blob,'ventas_'+today()+'.xlsx');if(ok)toast('Excel listo. Cuando lo pegues, márcalas como exportadas.')}
+async function copyRows(){
+  const rows=movRows(pending(),S.format).map(r=>r.map(v=>v instanceof Date?pad(v.getDate())+'-'+pad(v.getMonth()+1)+'-'+v.getFullYear():v??'').join('\t')).join('\n');
+  try{await navigator.clipboard.writeText(rows);toast('Filas copiadas. Pégalas en la columna A de Movimientos.')}catch(e){toast('No se pudo copiar en este navegador')}
+}
+
+async function importFile(f){
+  try{
+    const wb=await XLSX.read(await f.arrayBuffer());
+    const sh=wb.find(s=>norm(s.name)==='productos')||wb[0];
+    const rows=sh.rows,hi=rows.findIndex(r=>r&&r.some(v=>norm(v)==='codigo'));
+    if(hi<0)throw new Error('No encontré la columna “Código” en la hoja '+sh.name);
+    const h=rows[hi].map(norm),col=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}return -1};
+    const c={code:col('codigo'),name:col('producto','nombre','descripcion'),cat:col('categoria'),price:col('precio de venta','precio'),stock:col('stock actual'),stock0:col('stock inicial')};
+    const out=[];
+    for(const r of rows.slice(hi+1)){if(!r)continue;const code=String(r[c.code]??'').trim();if(!code)continue;
+      let st=c.stock>=0?num(r[c.stock]):null;if(st==null&&c.stock0>=0)st=num(r[c.stock0]);
+      out.push({code,name:String(r[c.name]??code).trim(),cat:c.cat>=0?String(r[c.cat]??''):'',price:num(r[c.price])||0,stock:st})}
+    if(!out.length)throw new Error('La hoja '+sh.name+' no tiene productos con código');
+    const dup=out.length-new Set(out.map(p=>p.code)).size;
+    const noStock=c.stock>=0&&out.every(p=>p.stock==null);
+    dialog(`<h2>Cargar ${out.length} productos</h2><p>Desde la hoja <b>${esc(sh.name)}</b>. Reemplaza el catálogo actual de la app. Las ventas ya registradas no se tocan.</p>${dup?`<p style="color:var(--red)">Hay ${dup} código(s) repetidos en tu planilla: se usará el primero.</p>`:''}${noStock?'<p class="note">Tu archivo no trae el stock calculado (ábrelo y guárdalo en Excel antes). Se usará el stock inicial.</p>':''}`,'Cargar',()=>{
+      const seen=new Set();S.products=out.filter(p=>!seen.has(p.code)&&seen.add(p.code));S.demo=false;S.importedAt=Date.now();
+      const nb=wb.find(s=>norm(s.name)==='configuracion');if(nb){const r=nb.rows.find(r=>r&&norm(r[0])==='nombre del negocio');if(r&&r[1])S.biz=String(r[1])}
+      S.format=c.stock>=0&&h.includes('costo promedio')?'pro':(h.includes('stock minimo')?'simple':S.format);
+      save();header();rProductos();toast('Catálogo cargado')});
+  }catch(e){toast(e.message||'No se pudo leer el archivo')}
+}
+const norm=v=>String(v??'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+
+/* ---------- eventos ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
+  if(d.v)go(d.v);
+  else if(d.add)add(d.add);
+  else if(d.inc){cart[d.inc].qty++;rCart();rVender()}
+  else if(d.dec){const l=cart[d.dec];l.qty--;if(l.qty<=0)cart.splice(d.dec,1);rCart();rVender()}
+  else if(d.price!=null){e.preventDefault();const l=cart[d.price];dialog(`<h2>Precio de ${esc(l.name)}</h2><p class="note">Solo para esta venta (descuento o precio de feria).</p><input name="pr" inputmode="numeric" value="${l.price}">`,'Usar precio',dg=>{const n=num(dg.querySelector('[name=pr]').value);if(n!=null){l.price=n;rCart()}})}
+  else if(d.pay){pay=d.pay;rCart()}
+  else if(d.clear!=null){cart=[];rCart();rVender()}
+  else if(d.sell!=null)sell();
+  else if(d.void)voidSale(d.void);
+  else if(d.import!=null)$('#file').click();
+  else if(d.new!=null)editProd(null);
+  else if(d.edit)editProd(+d.edit);
+  else if(d.xlsx!=null)exportX();
+  else if(d.copy!=null)copyRows();
+  else if(d.mark!=null){const pe=pending();dialog(`<h2>¿Ya pegaste las ${pe.length} ventas?</h2><p>Quedan marcadas y no saldrán en el próximo Excel.</p>`,'Sí, marcar',()=>{pe.forEach(s=>s.exported=Date.now());save();rExportar()})}
+  else if(d.purge!=null){const n=S.sales.filter(s=>s.exported||s.void).length;dialog(`<h2>¿Borrar ${n} ventas exportadas o anuladas?</h2><p>Libera espacio en el teléfono. Las que faltan por exportar se quedan.</p>`,'Borrar',()=>{S.sales=S.sales.filter(s=>!s.exported&&!s.void);save();rExportar()})}
+});
+document.addEventListener('change',e=>{if(e.target.dataset.q!=null){const n=parseInt(e.target.value,10);const i=+e.target.dataset.q;if(n>0)cart[i].qty=n;else cart.splice(i,1);rCart();rVender()}});
+$('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)importFile(f);e.target.value=''});
+
+/* ---------- XLSX mínimo (sin librerías, funciona sin internet) ---------- */
+const XLSX=(()=>{
+  const enc=new TextEncoder(),T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0}
+  const crc=b=>{let c=~0;for(let i=0;i<b.length;i++)c=T[(c^b[i])&255]^(c>>>8);return ~c>>>0};
+  const x=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+  const colL=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s};
+  const serial=d=>(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5;
+  function zip(files){
+    const parts=[],cen=[];let off=0;
+    for(const [name,str] of files){const nb=enc.encode(name),data=enc.encode(str),c=crc(data);
+      const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,c,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nb.length,true);
+      parts.push(h,nb,data);
+      const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint32(16,c,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
+      cen.push(ch,nb);off+=30+nb.length+data.length}
+    const cs=cen.reduce((a,p)=>a+p.byteLength,0),e=new DataView(new ArrayBuffer(22));
+    e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+    return new Blob([...parts,...cen,e],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  function write(sheets){
+    const f=[['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${x(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd-mm-yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`]];
+    sheets.forEach((s,i)=>{
+      const rows=s.rows.map((r,ri)=>`<row r="${ri+1}">${(r||[]).map((v,ci)=>{if(v==null||v==='')return'';const ref=colL(ci)+(ri+1),bold=ri===0||(s.name==='Resumen'&&(ri===0||r[0]==='Código'||r[0]==='Medio de pago'))?' s="2"':'';
+        if(v instanceof Date)return`<c r="${ref}" s="1"><v>${serial(v)}</v></c>`;
+        if(typeof v==='number')return`<c r="${ref}"${bold}><v>${v}</v></c>`;
+        return`<c r="${ref}" t="inlineStr"${bold}><is><t xml:space="preserve">${x(v)}</t></is></c>`}).join('')}</row>`).join('');
+      const cols=s.widths?`<cols>${s.widths.map((w,ci)=>`<col min="${ci+1}" max="${ci+1}" width="${w}" customWidth="1"/>`).join('')}</cols>`:'';
+      f.push([`xl/worksheets/sheet${i+1}.xml`,`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData></worksheet>`]);
+    });
+    return zip(f);
+  }
+  async function unzip(buf){
+    const v=new DataView(buf),u=new Uint8Array(buf),dec=new TextDecoder();let e=-1;
+    for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-66000);i--)if(v.getUint32(i,true)===0x06054b50){e=i;break}
+    if(e<0)throw new Error('El archivo no es un Excel .xlsx válido');
+    const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const out={};
+    for(let k=0;k<n;k++){const m=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true);
+      const name=dec.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+      if(!/\.(xml|rels)$/.test(name))continue;
+      const ds=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true),raw=u.subarray(ds,ds+cs);
+      out[name]=()=>m===0?Promise.resolve(dec.decode(raw)):new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()}
+    return out;
+  }
+  async function read(buf){
+    const z=await unzip(buf),P=s=>new DOMParser().parseFromString(s,'application/xml'),tag=(n,t)=>[...n.getElementsByTagNameNS('*',t)];
+    const get=async p=>z[p]?P(await z[p]()):null;
+    const wb=await get('xl/workbook.xml'),rels=await get('xl/_rels/workbook.xml.rels'),ssx=await get('xl/sharedStrings.xml');
+    if(!wb)throw new Error('El archivo no es un Excel .xlsx válido');
+    const ss=ssx?tag(ssx,'si').map(si=>tag(si,'t').filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join('')):[];
+    const rmap={};tag(rels,'Relationship').forEach(r=>rmap[r.getAttribute('Id')]=r.getAttribute('Target'));
+    const res=[];
+    for(const s of tag(wb,'sheet')){const id=s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');let t=rmap[id]||'';t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');
+      const name=s.getAttribute('name');if(!['productos','configuracion'].includes(norm(name))&&res.length)continue;
+      const d=await get(t);if(!d)continue;const rows=[];
+      for(const r of tag(d,'row')){const ri=+r.getAttribute('r')-1,row=[];
+        for(const c of tag(r,'c')){const ref=c.getAttribute('r')||'';let ci=0;for(const ch of ref.replace(/\d+/g,''))ci=ci*26+ch.charCodeAt(0)-64;ci--;
+          const ty=c.getAttribute('t'),vv=tag(c,'v')[0]?.textContent;let val=null;
+          if(ty==='s')val=ss[+vv];else if(ty==='inlineStr')val=tag(c,'t').map(t=>t.textContent).join('');else if(ty==='str'||ty==='e')val=vv??null;else if(ty==='b')val=vv==='1';else if(vv!=null&&vv!=='')val=+vv;
+          if(ci>=0)row[ci]=val}
+        rows[ri]=row}
+      res.push({name,rows})}
+    return res;
+  }
+  return{write,read};
+})();
+
+/* ---------- inicio ---------- */
+header();go('vender');
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!(window.claude)){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
