@@ -52,7 +52,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 .tot{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0}
 .tot b{font-size:28px;font-family:"Source Serif 4",Georgia,serif}
 .pay{display:flex;gap:6px}.pay button{flex:1;font-weight:500}.pay button.on{background:var(--sl);color:light-dark(#fff,#10191e);border-color:var(--sl)}
-nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
 nav button{border:0;border-radius:0;background:none;min-height:64px;font-size:13px;font-weight:600;color:var(--mut);border-top:3px solid transparent}
 nav button.on{color:var(--ink);border-top-color:var(--red)}
 .kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -63,6 +63,10 @@ nav button.on{color:var(--ink);border-top-color:var(--red)}
 .sale .h{display:flex;justify-content:space-between;gap:8px;font-weight:600}
 .sale .d{font-size:14px;color:var(--mut)}
 .sale.x{opacity:.5;text-decoration:line-through}
+.steps{display:grid;gap:10px;margin:12px 0}.st{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:start}.st>span{width:32px;height:32px;border-radius:50%;background:var(--pan);display:grid;place-items:center;font-weight:700}.st.done>span{background:var(--ok);color:#fff}.st p{margin:2px 0 8px}
+summary{cursor:pointer;min-height:28px}
+.banner{background:var(--red);color:#fff;border-radius:8px;padding:10px 12px;margin:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.banner button{background:#fff;color:#121212;border:0;flex:0 0 auto}
+.welcome{background:var(--pan);border-left:6px solid var(--red);border-radius:8px;padding:14px;margin:10px 0}.welcome ol{margin:6px 0 10px;padding-left:20px}
 .bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;margin:4px 0}
 .bar i{display:block;height:12px;background:var(--sl);border-radius:2px}
 .note{font-size:14px;color:var(--mut)}
@@ -84,15 +88,18 @@ dialog::backdrop{background:#0008}
 <section id="v-ventas" hidden></section>
 <section id="v-productos" hidden></section>
 <section id="v-exportar" hidden></section>
+<section id="v-ayuda" hidden></section>
 </main>
 <div class="cart" id="cart" hidden></div>
 <nav id="nav">
 <button data-v="vender" class="on">Vender</button>
 <button data-v="ventas">Ventas</button>
 <button data-v="productos">Productos</button>
-<button data-v="exportar">Exportar</button>
+<button data-v="exportar">Cerrar</button>
+<button data-v="ayuda">Ayuda</button>
 </nav>
 <dialog id="dlg"></dialog>
+<input type="file" id="bfile" accept=".json,application/json" hidden>
 <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 <script>
 {
@@ -124,10 +131,12 @@ function rVender(){
   const list=S.products.filter(p=>!q||(p.code+' '+p.name+' '+(p.cat||'')).toLowerCase().includes(q.toLowerCase()));
   const el=$('#v-vender');
   if(!el.querySelector('.search')){
-    el.innerHTML=`<div class="search"><input id="q" type="search" placeholder="Buscar producto o código" autocomplete="off"></div>${S.demo?'<p class="note" id="demo">Estos productos son de ejemplo. Carga los tuyos en Productos.</p>':''}<div class="grid" id="grid"></div>`;
+    el.innerHTML=`<div class="search"><input id="q" type="search" placeholder="Buscar producto o código" autocomplete="off"></div><div id="alerts"></div><div class="grid" id="grid"></div>`;
     $('#q').addEventListener('input',e=>{q=e.target.value;rVender()});
   }
-  const d=$('#demo');if(d)d.hidden=!S.demo;
+  const old=pending().filter(x=>dayKey(x.t)<today()).length;
+  $('#alerts').innerHTML=(old?`<div class="banner"><span style="flex:1 1 180px">Tienes ${old} venta(s) de días anteriores sin pasar a tu planilla.</span><button data-v="exportar">Cerrar el día</button></div>`:'')+
+   (S.demo&&!S.welcomed?`<div class="welcome"><b>Bienvenido a Caja de feria</b><ol><li>Carga tus productos desde tu planilla en <i>Productos</i>.</li><li>Vende tocando los productos.</li><li>Al terminar, en <i>Cerrar</i>, cuadra la caja y baja el Excel.</li></ol><div class="row"><button class="pri" data-v="productos">Cargar mis productos</button><button data-welcome>Probar con ejemplos</button></div></div>`:(S.demo?'<p class="note">Estos productos son de ejemplo. Carga los tuyos en Productos.</p>':''));
   $('#grid').innerHTML=list.length?list.map(p=>{const c=cart.find(l=>l.code===p.code);const low=p.stock!=null&&p.stock<=0;return`<button class="p${c?' in':''}${low?' low':''}" data-add="${esc(p.code)}"><b>${esc(p.name)}</b><span class="m">${esc(p.code)}${c?' · en carrito: '+c.qty:''}</span><span class="pr">${money(p.price)}</span>${p.stock!=null?`<span class="m">Quedan ${esc(p.stock)}</span>`:''}</button>`}).join(''):`<div class="empty">No hay productos${q?' con “'+esc(q)+'”':''}.</div>`;
 }
 
@@ -170,24 +179,34 @@ function rProductos(){
 }
 
 function pending(){return S.sales.filter(s=>!s.void&&!s.exported)}
+function lastCierre(){return (S.cierres||[]).slice(-1)[0]}
 function rExportar(){
-  const pe=pending(),lines=pe.reduce((a,s)=>a+s.lines.length,0);
+  const pe=pending(),lines=pe.reduce((a,s)=>a+s.lines.length,0),lc=lastCierre();
+  const cerrada=lc&&lc.saleIds&&pe.length&&pe.every(s=>lc.saleIds.includes(s.id));
+  const dis=pe.length?'':'disabled';
+  const bk=S.lastBackup?new Date(S.lastBackup).toLocaleString('es-CL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'nunca';
   $('#v-exportar').innerHTML=`<h2>Cierre del día</h2>
-  <div class="kpi"><div><b>${pe.length}</b><span>Ventas sin exportar</span></div><div><b>${lines}</b><span>Filas para Movimientos</span></div><div><b>${money(pe.reduce((a,s)=>a+s.total,0))}</b><span>Monto</span></div></div>
-  <label for="fmt">Tu planilla es</label>
-  <select id="fmt"><option value="simple" ${S.format==='simple'?'selected':''}>Control de Inventario Simple</option><option value="pro" ${S.format==='pro'?'selected':''}>Control de Inventario Pro</option></select>
-  <div class="row" style="margin-top:12px"><button class="pri" data-xlsx ${pe.length?'':'disabled'}>Bajar Excel</button><button data-copy ${pe.length?'':'disabled'}>Copiar filas</button></div>
-  <div class="row" style="margin-top:8px"><button data-mark ${pe.length?'':'disabled'}>Marcar como exportadas</button></div>
-  <div class="box"><b>Cómo pasarlo a tu planilla</b><ol>
+  <div class="kpi"><div><b>${pe.length}</b><span>Ventas sin exportar</span></div><div><b>${lines}</b><span>Filas para la planilla</span></div><div><b>${money(pe.reduce((a,s)=>a+s.total,0))}</b><span>Monto</span></div></div>
+  <div class="steps">
+   <div class="st${cerrada?' done':''}"><span>1</span><div><b>Cuadrar la caja</b><p class="note">Cuenta el efectivo y compáralo con lo que dice la app.${cerrada?` Diferencia: <b>${lc.diff===0?'cuadrada':(lc.diff>0?'sobran ':'faltan ')+money(Math.abs(lc.diff))}</b>.`:''}</p><button class="${cerrada?'':'pri'}" data-cierre ${dis}>${cerrada?'Volver a cuadrar':'Cuadrar caja'}</button></div></div>
+   <div class="st${S.lastExcel&&S.lastExcel>=(pe.at(-1)?.t||0)&&pe.length?' done':''}"><span>2</span><div><b>Bajar el Excel</b><p class="note">Trae las filas para tu hoja Movimientos, el resumen y el cuadre de caja.</p><div class="row"><button class="sec" data-xlsx ${dis}>Bajar Excel</button><button data-copy ${dis}>Copiar filas</button></div></div></div>
+   <div class="st"><span>3</span><div><b>Pegar en tu planilla y marcar</b><p class="note">Pega las filas al final de la hoja Movimientos. Después márcalas aquí para no pegarlas dos veces.</p><button data-mark ${dis}>Marcar como exportadas</button></div></div>
+  </div>
+  <details class="box"><summary><b>¿Cómo pego las filas en mi planilla?</b></summary><ol>
   <li>Abre el Excel que bajaste. La hoja <i>Movimientos</i> tiene las mismas columnas que la tuya, de A a ${S.format==='pro'?'H':'F'}.</li>
-  <li>Copia las filas (sin el encabezado) y pégalas en la primera fila vacía de <i>Movimientos</i> en tu planilla, en la columna A.</li>
-  <li>Tu planilla descuenta el stock sola. Las hojas <i>Resumen</i> y <i>Detalle</i> del archivo son para tu control de caja.</li>
-  <li>Vuelve aquí y toca <i>Marcar como exportadas</i> para no pegarlas dos veces.</li></ol>
-  <p class="note" style="margin:6px 0 0">“Copiar filas” copia lo mismo como texto, para pegarlo directo en Excel o Google Sheets desde el celular.</p></div>
+  <li>Selecciona las filas debajo del encabezado y cópialas.</li>
+  <li>En tu planilla, ve a la hoja <i>Movimientos</i>, haz clic en la columna A de la primera fila vacía y pega.</li>
+  <li>El stock se descuenta solo. Las hojas <i>Resumen</i>, <i>Caja</i> y <i>Detalle</i> son para tu control.</li></ol>
+  <p class="note" style="margin:6px 0 0">“Copiar filas” copia lo mismo como texto, para pegarlo directo en Excel o Google Sheets desde el celular.</p></details>
+  <h2>Respaldo</h2>
+  <p class="note">Las ventas viven solo en este teléfono. Guarda un respaldo al terminar cada jornada (en Drive, WhatsApp o el correo) y podrás recuperarlo aunque se borre el teléfono. Último respaldo: <b>${bk}</b>.</p>
+  <div class="row"><button class="sec" data-backup>Guardar respaldo</button><button data-restore>Restaurar respaldo</button></div>
   <h2>Ajustes</h2>
   <label for="bz">Nombre del negocio</label><input id="bz" value="${esc(S.biz)}">
   <label for="ev">Evento o feria de hoy</label><input id="ev" value="${esc(S.event)}" placeholder="Ej: Feria navideña Plaza Ñuñoa">
   <p class="note">El evento y el medio de pago quedan en la columna Observación de cada fila.</p>
+  <label for="fmt">Tu planilla es</label>
+  <select id="fmt"><option value="simple" ${S.format==='simple'?'selected':''}>Control de Inventario Simple</option><option value="pro" ${S.format==='pro'?'selected':''}>Control de Inventario Pro</option></select>
   <div class="row" style="margin-top:12px"><button data-purge>Borrar ventas ya exportadas</button></div>
   ${saveOk?'':'<p style="color:var(--red)">Este navegador no está guardando datos. Instala la app para no perder ventas.</p>'}`;
   $('#fmt').addEventListener('change',e=>{S.format=e.target.value;save();rExportar()});
@@ -195,7 +214,55 @@ function rExportar(){
   $('#ev').addEventListener('change',e=>{S.event=e.target.value.trim();save();header()});
 }
 
-const R={vender:rVender,ventas:rVentas,productos:rProductos,exportar:rExportar};
+function cierre(){
+  const pe=pending(),cash=pe.filter(s=>s.pay==='Efectivo').reduce((a,s)=>a+s.total,0);
+  dialog(`<h2>Cuadrar la caja</h2>
+  <p class="note">Ventas en efectivo según la app: <b>${money(cash)}</b></p>
+  <label>Fondo con el que partiste (sencillo)</label><input name="fondo" inputmode="numeric" value="${esc(S.fondo??'')}" placeholder="0">
+  <label>Efectivo que contaste ahora</label><input name="cont" inputmode="numeric" placeholder="Total de billetes y monedas">
+  <div class="box" id="cq"></div>`,'Guardar cuadre',d=>{
+    const fondo=num(d.querySelector('[name=fondo]').value)||0,cont=num(d.querySelector('[name=cont]').value);
+    if(cont==null){toast('Escribe el efectivo contado');return}
+    const byPay={};pe.forEach(s=>byPay[s.pay]=(byPay[s.pay]||0)+s.total);
+    S.fondo=fondo;S.cierres=S.cierres||[];
+    S.cierres.push({t:Date.now(),event:S.event,fondo,contado:cont,esperado:fondo+cash,diff:cont-(fondo+cash),byPay,total:pe.reduce((a,s)=>a+s.total,0),n:pe.length,saleIds:pe.map(s=>s.id)});
+    save();rExportar();toast('Cuadre guardado. Ahora baja el Excel.')});
+  const d=$('#dlg'),upd=()=>{const f=num(d.querySelector('[name=fondo]').value)||0,c=num(d.querySelector('[name=cont]').value),esp=f+cash;
+    d.querySelector('#cq').innerHTML=`<div class="tot" style="margin:2px 0"><span>Debería haber</span><b style="font-size:20px">${money(esp)}</b></div>${c==null?'':`<div class="tot" style="margin:2px 0"><span>${c===esp?'Caja cuadrada':c>esp?'Sobran':'Faltan'}</span><b style="font-size:20px;color:${c===esp?'var(--ok)':'var(--red)'}">${money(Math.abs(c-esp))}</b></div>`}`};
+  d.addEventListener('input',upd);upd();
+}
+
+async function backup(){
+  const data=JSON.stringify({app:'caja-feria',v:1,saved:Date.now(),state:S});
+  const ok=await deliver(new Blob([data],{type:'application/json'}),'respaldo_caja_'+today()+'.json');
+  if(ok){S.lastBackup=Date.now();save();if(view==='exportar')rExportar();toast('Respaldo guardado')}
+}
+async function restore(f){
+  try{const j=JSON.parse(await f.text());if(j.app!=='caja-feria'||!j.state||!Array.isArray(j.state.sales))throw 0;
+    const st=j.state,np=st.sales.filter(s=>!s.void&&!s.exported).length;
+    dialog(`<h2>Restaurar respaldo</h2><p>Del ${new Date(j.saved).toLocaleString('es-CL')}: ${st.products.length} productos y ${st.sales.length} ventas (${np} sin exportar).</p><p class="note">Reemplaza todo lo que hay ahora en este teléfono.</p>`,'Restaurar',()=>{S=st;save();header();go('ventas');toast('Respaldo restaurado')});
+  }catch(e){toast('Ese archivo no es un respaldo de la app')}
+}
+
+function rAyuda(){
+  $('#v-ayuda').innerHTML=`<h2>Cómo se usa</h2>
+  <div class="steps">
+   <div class="st"><span>1</span><div><b>Instálala</b><p class="note">Abre el enlace con internet una vez. En Android: menú ⋮ → “Agregar a pantalla de inicio”. En iPhone: Compartir → “Agregar a inicio”. Después funciona sin señal.</p></div></div>
+   <div class="st"><span>2</span><div><b>Carga tus productos</b><p class="note">En <i>Productos</i> → <i>Importar Excel</i>, elige tu planilla de inventario. La app toma código, nombre, precio y stock de la hoja Productos. También puedes agregarlos a mano.</p></div></div>
+   <div class="st"><span>3</span><div><b>Vende</b><p class="note">Escribe el nombre de la feria en <i>Cerrar</i> → Ajustes. En <i>Vender</i> toca los productos, ajusta la cantidad, elige el medio de pago y toca <i>Registrar venta</i>.</p></div></div>
+   <div class="st"><span>4</span><div><b>Cierra el día</b><p class="note">En <i>Cerrar</i>: cuadra la caja, baja el Excel, pega las filas en la hoja Movimientos de tu planilla y márcalas como exportadas. Guarda un respaldo.</p></div></div>
+  </div>
+  <h2>Preguntas frecuentes</h2>
+  ${[['¿Necesito internet en la feria?','No. Solo para abrirla la primera vez. Las ventas se guardan en el teléfono.'],
+     ['¿Qué pasa si se me borra el teléfono?','Pierdes lo que no hayas exportado ni respaldado. Por eso conviene “Guardar respaldo” al final de cada jornada y mandarlo a tu Drive o a tu WhatsApp.'],
+     ['¿Puedo usarla en dos teléfonos?','Sí, pero cada teléfono guarda sus propias ventas. Al cerrar, baja el Excel de cada uno y pega ambos en tu planilla.'],
+     ['Me equivoqué en una venta','En <i>Ventas</i> toca <i>Anular</i> y regístrala de nuevo. Solo se pueden anular las que no has exportado.'],
+     ['Hice un descuento','En el carrito toca <i>cambiar precio</i>. El precio real queda en la hoja Detalle del Excel.'],
+     ['¿Con qué planilla funciona?','Con Control de Inventario Simple y Pro. Los códigos de producto deben ser los mismos en la app y en la planilla.']].map(([q,a])=>`<details class="box"><summary><b>${q}</b></summary><p style="margin:6px 0 0">${a}</p></details>`).join('')}
+  <p class="note" style="margin-top:20px">Caja de feria · versión 1.1</p>`;
+}
+
+const R={vender:rVender,ventas:rVentas,productos:rProductos,exportar:rExportar,ayuda:rAyuda};
 function go(v){view=v;for(const b of document.querySelectorAll('nav button'))b.classList.toggle('on',b.dataset.v===v);for(const k in R)$('#v-'+k).hidden=k!==v;R[v]();rCart();scrollTo(0,0)}
 
 /* ---------- acciones ---------- */
@@ -247,9 +314,12 @@ function buildWorkbook(sales){
   sales.forEach(s=>{tot+=s.total;byPay[s.pay]=(byPay[s.pay]||0)+s.total;s.lines.forEach(l=>{const k=l.code;byP[k]=byP[k]||[l.code,l.name,0,0];byP[k][2]+=l.qty;byP[k][3]+=l.qty*l.price})});
   const days=[...new Set(sales.map(s=>dayKey(s.t)))];
   const res=[[S.biz+' · cierre de ventas'],['Evento',[...new Set(sales.map(s=>s.event).filter(Boolean))].join(', ')||'—'],['Días',days.join(', ')],['Ventas',sales.length],['Total vendido',tot],[],['Código','Producto','Unidades','Monto'],...Object.values(byP).sort((a,b)=>b[3]-a[3]),[],['Medio de pago','Monto'],...Object.entries(byPay)];
+  const ids=new Set(sales.map(s=>s.id)),cs=(S.cierres||[]).filter(c=>c.saleIds&&c.saleIds.some(i=>ids.has(i)));
+  const caja=[['Cuadre','Fondo inicial','Efectivo esperado','Efectivo contado','Diferencia','Total vendido','Ventas','Efectivo','Tarjeta','Transferencia'],...cs.map(c=>[new Date(c.t).toLocaleString('es-CL')+(c.event?' · '+c.event:''),c.fondo,c.esperado,c.contado,c.diff,c.total,c.n,c.byPay.Efectivo||0,c.byPay.Tarjeta||0,c.byPay.Transferencia||0])];
+  if(!cs.length)caja.push(['Sin cuadre de caja registrado']);
   const det=[['N° venta','Fecha','Hora','Evento','Medio de pago','Código','Producto','Cantidad','Precio unitario','Subtotal']];
   sales.forEach(s=>s.lines.forEach(l=>{const d=new Date(s.t);det.push([s.doc,new Date(d.getFullYear(),d.getMonth(),d.getDate()),hhmm(s.t),s.event||'',s.pay,l.code,l.name,l.qty,l.price,l.qty*l.price])}));
-  return XLSX.write([{name:'Movimientos',rows:mov,widths:fmt==='pro'?[12,9,10,30,10,14,11,40]:[12,9,10,30,10,40]},{name:'Resumen',rows:res,widths:[14,30,12,14]},{name:'Detalle',rows:det,widths:[10,12,7,22,14,10,30,9,13,12]}]);
+  return XLSX.write([{name:'Movimientos',rows:mov,widths:fmt==='pro'?[12,9,10,30,10,14,11,40]:[12,9,10,30,10,40]},{name:'Resumen',rows:res,widths:[14,30,12,14]},{name:'Caja',rows:caja,widths:[22,12,12,12,12,14,10]},{name:'Detalle',rows:det,widths:[10,12,7,22,14,10,30,9,13,12]}]);
 }
 
 async function deliver(blob,name){
@@ -260,7 +330,7 @@ async function deliver(blob,name){
 }
 const dlCap=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
 
-async function exportX(){const pe=pending();if(!pe.length)return;const blob=buildWorkbook(pe);const ok=await deliver(blob,'ventas_'+today()+'.xlsx');if(ok)toast('Excel listo. Cuando lo pegues, márcalas como exportadas.')}
+async function exportX(){const pe=pending();if(!pe.length)return;const blob=buildWorkbook(pe);const ok=await deliver(blob,'ventas_'+today()+'.xlsx');if(ok){S.lastExcel=Date.now();save();if(view==='exportar')rExportar()}if(ok)toast('Excel listo. Cuando lo pegues, márcalas como exportadas.')}
 async function copyRows(){
   const rows=movRows(pending(),S.format).map(r=>r.map(v=>v instanceof Date?pad(v.getDate())+'-'+pad(v.getMonth()+1)+'-'+v.getFullYear():v??'').join('\t')).join('\n');
   try{await navigator.clipboard.writeText(rows);toast('Filas copiadas. Pégalas en la columna A de Movimientos.')}catch(e){toast('No se pudo copiar en este navegador')}
@@ -306,12 +376,17 @@ document.addEventListener('click',e=>{
   else if(d.new!=null)editProd(null);
   else if(d.edit)editProd(+d.edit);
   else if(d.xlsx!=null)exportX();
+  else if(d.cierre!=null)cierre();
+  else if(d.backup!=null)backup();
+  else if(d.restore!=null)$('#bfile').click();
+  else if(d.welcome!=null){S.welcomed=true;save();rVender()}
   else if(d.copy!=null)copyRows();
   else if(d.mark!=null){const pe=pending();dialog(`<h2>¿Ya pegaste las ${pe.length} ventas?</h2><p>Quedan marcadas y no saldrán en el próximo Excel.</p>`,'Sí, marcar',()=>{pe.forEach(s=>s.exported=Date.now());save();rExportar()})}
   else if(d.purge!=null){const n=S.sales.filter(s=>s.exported||s.void).length;dialog(`<h2>¿Borrar ${n} ventas exportadas o anuladas?</h2><p>Libera espacio en el teléfono. Las que faltan por exportar se quedan.</p>`,'Borrar',()=>{S.sales=S.sales.filter(s=>!s.exported&&!s.void);save();rExportar()})}
 });
 document.addEventListener('change',e=>{if(e.target.dataset.q!=null){const n=parseInt(e.target.value,10);const i=+e.target.dataset.q;if(n>0)cart[i].qty=n;else cart.splice(i,1);rCart();rVender()}});
 $('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)importFile(f);e.target.value=''});
+$('#bfile').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f);e.target.value=''});
 
 /* ---------- XLSX mínimo (sin librerías, funciona sin internet) ---------- */
 const XLSX=(()=>{
