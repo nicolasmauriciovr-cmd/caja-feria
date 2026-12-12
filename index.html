@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Caja de feria</title>
-<meta name="claude:search" content="Caja de feria es una app para registrar ventas en ferias y eventos desde el celular, sin computador y sin internet. Se elige el producto del catálogo, se indica la cantidad y el medio de pago, y al final del día se baja un Excel con las salidas listo para pegar en la hoja Movimientos de una planilla de inventario. Funciona como un punto de venta simple o caja registradora móvil.">
+<meta name="claude:search" content="Caja de feria es una app para registrar ventas en ferias y eventos desde el celular, sin computador y sin internet, con cuentas para compartir un puesto entre varios teléfonos. Se elige el producto del catálogo, se indica la cantidad y el medio de pago, y al final del día se baja un Excel con las salidas listo para pegar en la hoja Movimientos de una planilla de inventario. Funciona como un punto de venta simple o caja registradora móvil.">
 <meta name="theme-color" content="#e3120b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -67,6 +67,10 @@ nav button.on{color:var(--ink);border-top-color:var(--red)}
 summary{cursor:pointer;min-height:28px}
 .banner{background:var(--red);color:#fff;border-radius:8px;padding:10px 12px;margin:10px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.banner button{background:#fff;color:#121212;border:0;flex:0 0 auto}
 .welcome{background:var(--pan);border-left:6px solid var(--red);border-radius:8px;padding:14px;margin:10px 0}.welcome ol{margin:6px 0 10px;padding-left:20px}
+.hero{background:var(--sl);color:#fff;margin:0 -16px;padding:22px 16px}.hero h2{margin:0 0 6px;font-size:28px}.hero p{margin:0;max-width:60ch}
+.pick{display:flex;justify-content:space-between;align-items:center;width:100%;margin:8px 0;text-align:left}
+.code{font:700 40px/1 ui-monospace,Menlo,monospace;letter-spacing:.15em;text-align:center;background:var(--pan);padding:16px;border-radius:8px;margin:10px 0}
+.sync{color:var(--ok);font-weight:600}.sync.off{color:var(--red)}
 .bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;margin:4px 0}
 .bar i{display:block;height:12px;background:var(--sl);border-radius:2px}
 .note{font-size:14px;color:var(--mut)}
@@ -84,14 +88,16 @@ dialog::backdrop{background:#0008}
 <body>
 <header><span class="tab"></span><div><h1 id="biz">Caja de feria</h1><div class="ev" id="evlbl">Sin evento</div></div></header>
 <main>
-<section id="v-vender"></section>
+<section id="v-login" hidden></section>
+<section id="v-setup" hidden></section>
+<section id="v-vender" hidden><p class="empty">Cargando…</p></section>
 <section id="v-ventas" hidden></section>
 <section id="v-productos" hidden></section>
 <section id="v-exportar" hidden></section>
 <section id="v-ayuda" hidden></section>
 </main>
 <div class="cart" id="cart" hidden></div>
-<nav id="nav">
+<nav id="nav" hidden>
 <button data-v="vender" class="on">Vender</button>
 <button data-v="ventas">Ventas</button>
 <button data-v="productos">Productos</button>
@@ -99,21 +105,29 @@ dialog::backdrop{background:#0008}
 <button data-v="ayuda">Ayuda</button>
 </nav>
 <dialog id="dlg"></dialog>
-<input type="file" id="bfile" accept=".json,application/json" hidden>
 <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-<script>
+<script type="module">
+import * as F from './fb.js';
 {
+/* ---------- Firebase ---------- */
+const firebaseConfig={apiKey:"AIzaSyDmOa0DEfKMfUaT3Mst172Rm6yXr0q3gr8",authDomain:"caja-feria-2fbd6.firebaseapp.com",projectId:"caja-feria-2fbd6",storageBucket:"caja-feria-2fbd6.firebasestorage.app",messagingSenderId:"673320116068",appId:"1:673320116068:web:f9e9fb4ecc128533b96471"};
+const EMU=location.hostname==='localhost'&&new URLSearchParams(location.search).has('emu');
+const app=F.initializeApp(EMU?{...firebaseConfig,projectId:'demo-caja'}:firebaseConfig);
+const auth=F.initializeAuth(app,{persistence:[F.indexedDBLocalPersistence,F.browserLocalPersistence],popupRedirectResolver:F.browserPopupRedirectResolver});
+let db;try{db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){db=F.initializeFirestore(app,{})}
+if(EMU){F.connectAuthEmulator(auth,'http://localhost:9099',{disableWarnings:true});F.connectFirestoreEmulator(db,'localhost',8085)}
+const col=(...p)=>F.collection(db,...p),dref=(...p)=>F.doc(db,...p);
+
 /* ---------- estado ---------- */
-const KEY='cajaFeria.v1';
-const DEMO=[['P001','Arroz grado 1 (1 kg)','Abarrotes',1590,40],['P002','Aceite vegetal (1 L)','Abarrotes',2690,30],['P005','Bebida cola (1,5 L)','Bebidas',1790,48],['P006','Agua mineral (1,6 L)','Bebidas',990,36],['P007','Jugo néctar (1 L)','Bebidas',1290,24]];
-let S;
-try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!S.products)S={biz:'Mi Negocio',event:'',format:'simple',seq:0,products:DEMO.map(([code,name,cat,price,stock])=>({code,name,cat,price,stock})),sales:[],demo:true,importedAt:null};
-let saveOk=true;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saveOk=true}catch(e){saveOk=false;toast('¡No se pudo guardar en el teléfono!')}};
+const LKEY='cajaFeria.local';
+let L;try{L=JSON.parse(localStorage.getItem(LKEY))}catch(e){}
+L=L||{};if(!L.dev)L.dev=Math.random().toString(36).slice(2,4).toUpperCase();
+const saveL=()=>{try{localStorage.setItem(LKEY,JSON.stringify(L))}catch(e){}};saveL();
+let OLD=null;try{OLD=JSON.parse(localStorage.getItem('cajaFeria.v1'))}catch(e){}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
-let cart=[],pay='Efectivo',view='vender',q='';
+let user=null,P=null,products=[],salesMap=new Map(),cierres=[],puestos=[],unsub=[],unsubList=null,pendingUp=0,loaded=false;
+let cart=[],pay='Efectivo',view='vender',q='',creating=false;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'$'+Math.round(n||0).toLocaleString('es-CL');
@@ -121,28 +135,65 @@ const pad=n=>String(n).padStart(2,'0');
 const dayKey=d=>{d=new Date(d);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const hhmm=d=>{d=new Date(d);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const today=()=>dayKey(Date.now());
-const prod=code=>S.products.find(p=>p.code===code);
-let tt;function toast(m){let t=$('.toast');if(!t){t=document.createElement('div');t.className='toast';document.body.append(t)}t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2200)}
+const prod=code=>products.find(p=>p.code===code);
+const pidOf=code=>String(code).replace(/\//g,'_').slice(0,300)||'_';
+const isOwner=()=>P&&user&&P.ownerId===user.uid;
+const sales=()=>[...salesMap.values()].sort((a,b)=>a.t-b.t);
+let tt;function toast(m){let t=$('.toast');if(!t){t=document.createElement('div');t.className='toast';document.body.append(t)}t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)}
+const fail=e=>{console.error(e);toast(e&&e.code==='permission-denied'?'No tienes permiso para hacer eso en este puesto':'Error: '+(e&&e.message||e))};
+const commit=b=>b.commit().catch(fail);
 
 /* ---------- vistas ---------- */
-function header(){$('#biz').textContent=S.biz||'Caja de feria';$('#evlbl').textContent=(S.event?S.event+' · ':'')+new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'})}
+function header(){
+  $('#biz').textContent=P?P.name:'Caja de feria';
+  const off=!navigator.onLine;
+  $('#evlbl').innerHTML=esc((L.event?L.event+' · ':'')+new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'}))+(user&&P?` · <span class="sync ${off||pendingUp?'off':''}">${off?'Sin conexión':'En línea'}${pendingUp?` · ${pendingUp} por subir`:''}</span>`:'');
+}
+function showShell(on){$('#nav').hidden=!on;for(const k of ['login','setup'])$('#v-'+k).hidden=true;if(!on){for(const k in R)$('#v-'+k).hidden=true;$('#cart').hidden=true}}
+
+function rLogin(msg){
+  showShell(false);const el=$('#v-login');el.hidden=false;
+  el.innerHTML=`<div class="hero"><h2>Vende en ferias sin computador</h2><p>Registra cada venta en segundos, aunque no haya señal, y al final del día baja el Excel para tu planilla de inventario.</p></div>
+  <form id="lf" class="box">
+   <label for="em">Correo</label><input id="em" type="email" autocomplete="email" required>
+   <label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" minlength="6" required>
+   <div class="row" style="margin-top:12px"><button class="pri" value="in">Entrar</button><button value="up">Crear cuenta</button></div>
+   <p style="margin:10px 0 0"><a href="#" data-reset>Olvidé mi contraseña</a></p>
+  </form>
+  <div class="row"><button data-google>Entrar con Google</button></div>
+  ${msg?`<p style="color:var(--red)">${esc(msg)}</p>`:''}
+  ${navigator.onLine?'':'<p class="note">Necesitas internet para entrar la primera vez. Después la app funciona sin señal.</p>'}`;
+  $('#lf').addEventListener('submit',async e=>{e.preventDefault();const em=$('#em').value.trim(),pw=$('#pw').value,up=e.submitter&&e.submitter.value==='up';
+    try{if(up)await F.createUserWithEmailAndPassword(auth,em,pw);else await F.signInWithEmailAndPassword(auth,em,pw)}catch(err){rLogin(authMsg(err))}});
+}
+const authMsg=e=>({'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/wrong-password':'Correo o contraseña incorrectos.','auth/user-not-found':'No existe una cuenta con ese correo. Toca “Crear cuenta”.','auth/email-already-in-use':'Ese correo ya tiene cuenta. Toca “Entrar”.','auth/weak-password':'La contraseña debe tener al menos 6 caracteres.','auth/invalid-email':'Ese correo no es válido.','auth/network-request-failed':'Sin conexión. Necesitas internet para entrar.','auth/popup-closed-by-user':'Se cerró la ventana de Google.','auth/too-many-requests':'Demasiados intentos. Espera unos minutos.'}[e.code]||'No se pudo entrar ('+(e.code||e.message)+').');
+
+function rSetup(){
+  showShell(false);const el=$('#v-setup');el.hidden=false;
+  const many=puestos.length>0;
+  el.innerHTML=`<h2>${many?'Elige tu puesto':'Configura tu puesto'}</h2>
+  <p class="note">Entraste como ${esc(user.email||'')}. <a href="#" data-logout>Salir</a></p>
+  ${many?puestos.map(p=>`<button class="pick" data-open="${esc(p.id)}"><b>${esc(p.name)}</b><span class="note">${p.ownerId===user.uid?'Dueño':'Vendedor'}</span></button>`).join(''):''}
+  <div class="box"><b>Crear un puesto nuevo</b><p class="note" style="margin:4px 0 8px">Para tu negocio. Después puedes invitar a otros teléfonos.</p><input id="pn" placeholder="Nombre del negocio" value="${esc(OLD&&OLD.biz&&OLD.biz!=='Mi Negocio'?OLD.biz:'')}"><button class="pri" data-create style="margin-top:8px;width:100%">Crear puesto</button></div>
+  <div class="box"><b>Unirme a un puesto</b><p class="note" style="margin:4px 0 8px">Si el dueño te dio un código de invitación.</p><input id="jc" placeholder="Código de 6 letras" autocapitalize="characters" maxlength="8"><button class="sec" data-join style="margin-top:8px;width:100%">Unirme</button></div>`;
+}
 
 function rVender(){
-  const list=S.products.filter(p=>!q||(p.code+' '+p.name+' '+(p.cat||'')).toLowerCase().includes(q.toLowerCase()));
+  const list=products.filter(p=>!q||(p.code+' '+p.name+' '+(p.cat||'')).toLowerCase().includes(q.toLowerCase()));
   const el=$('#v-vender');
   if(!el.querySelector('.search')){
     el.innerHTML=`<div class="search"><input id="q" type="search" placeholder="Buscar producto o código" autocomplete="off"></div><div id="alerts"></div><div class="grid" id="grid"></div>`;
     $('#q').addEventListener('input',e=>{q=e.target.value;rVender()});
   }
   const old=pending().filter(x=>dayKey(x.t)<today()).length;
-  $('#alerts').innerHTML=(old?`<div class="banner"><span style="flex:1 1 180px">Tienes ${old} venta(s) de días anteriores sin pasar a tu planilla.</span><button data-v="exportar">Cerrar el día</button></div>`:'')+
-   (S.demo&&!S.welcomed?`<div class="welcome"><b>Bienvenido a Caja de feria</b><ol><li>Carga tus productos desde tu planilla en <i>Productos</i>.</li><li>Vende tocando los productos.</li><li>Al terminar, en <i>Cerrar</i>, cuadra la caja y baja el Excel.</li></ol><div class="row"><button class="pri" data-v="productos">Cargar mis productos</button><button data-welcome>Probar con ejemplos</button></div></div>`:(S.demo?'<p class="note">Estos productos son de ejemplo. Carga los tuyos en Productos.</p>':''));
-  $('#grid').innerHTML=list.length?list.map(p=>{const c=cart.find(l=>l.code===p.code);const low=p.stock!=null&&p.stock<=0;return`<button class="p${c?' in':''}${low?' low':''}" data-add="${esc(p.code)}"><b>${esc(p.name)}</b><span class="m">${esc(p.code)}${c?' · en carrito: '+c.qty:''}</span><span class="pr">${money(p.price)}</span>${p.stock!=null?`<span class="m">Quedan ${esc(p.stock)}</span>`:''}</button>`}).join(''):`<div class="empty">No hay productos${q?' con “'+esc(q)+'”':''}.</div>`;
+  $('#alerts').innerHTML=(old?`<div class="banner"><span style="flex:1 1 180px">Hay ${old} venta(s) de días anteriores sin pasar a la planilla.</span><button data-v="exportar">Cerrar el día</button></div>`:'')+
+   (!products.length&&loaded?`<div class="welcome"><b>Bienvenido a ${esc(P.name)}</b><ol><li>Carga tus productos desde tu planilla en <i>Productos</i>.</li><li>Vende tocando los productos.</li><li>Al terminar, en <i>Cerrar</i>, cuadra la caja y baja el Excel.</li></ol><button class="pri" data-v="productos">Cargar mis productos</button></div>`:'');
+  $('#grid').innerHTML=list.length?list.map(p=>{const c=cart.find(l=>l.code===p.code);const low=p.stock!=null&&p.stock<=0;return`<button class="p${c?' in':''}${low?' low':''}" data-add="${esc(p.code)}"><b>${esc(p.name)}</b><span class="m">${esc(p.code)}${c?' · en carrito: '+c.qty:''}</span><span class="pr">${money(p.price)}</span>${p.stock!=null?`<span class="m">Quedan ${esc(p.stock)}</span>`:''}</button>`}).join(''):(products.length?`<div class="empty">No hay productos con “${esc(q)}”.</div>`:'');
 }
 
 function rCart(){
   const c=$('#cart');
-  if(!cart.length||view!=='vender'){c.hidden=true;document.body.style.paddingBottom='';return}
+  if(!cart.length||view!=='vender'||!P){c.hidden=true;document.body.style.paddingBottom='';return}
   c.hidden=false;
   const tot=cart.reduce((a,l)=>a+l.qty*l.price,0);
   c.innerHTML=`<div class="in">${cart.map((l,i)=>`<div class="li"><div><div class="n">${esc(l.name)}</div><div class="s">${money(l.price)} c/u · <a href="#" data-price="${i}">cambiar precio</a></div></div><div class="qty"><button data-dec="${i}" aria-label="Quitar uno">−</button><input inputmode="numeric" data-q="${i}" value="${l.qty}" aria-label="Cantidad"><button data-inc="${i}" aria-label="Agregar uno">+</button></div></div>`).join('')}
@@ -152,147 +203,217 @@ function rCart(){
   document.body.style.paddingBottom=(c.offsetHeight+80)+'px';
 }
 
-function salesOf(day){return S.sales.filter(s=>dayKey(s.t)===day)}
 function rVentas(){
-  const days=[...new Set(S.sales.map(s=>dayKey(s.t)))].sort().reverse();
+  const all=sales(),days=[...new Set(all.map(s=>dayKey(s.t)))].sort().reverse();
   if(!rVentas.day||!days.includes(rVentas.day))rVentas.day=days[0]||today();
-  const ss=salesOf(rVentas.day),ok=ss.filter(s=>!s.void);
+  const ss=all.filter(s=>dayKey(s.t)===rVentas.day),ok=ss.filter(s=>!s.void);
   const tot=ok.reduce((a,s)=>a+s.total,0),units=ok.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+l.qty,0),0);
   const byPay={};ok.forEach(s=>byPay[s.pay]=(byPay[s.pay]||0)+s.total);
   const byP={};ok.forEach(s=>s.lines.forEach(l=>{byP[l.code]=byP[l.code]||{name:l.name,q:0};byP[l.code].q+=l.qty}));
   const top=Object.values(byP).sort((a,b)=>b.q-a.q).slice(0,8),mx=top[0]?.q||1;
+  const byWho={};ok.forEach(s=>{const k=s.by||'—';byWho[k]=(byWho[k]||0)+s.total});
   $('#v-ventas').innerHTML=`<h2>Ventas del día</h2>
   ${days.length>1?`<select id="day">${days.map(d=>`<option ${d===rVentas.day?'selected':''} value="${d}">${new Date(d+'T12:00').toLocaleDateString('es-CL',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</option>`).join('')}</select>`:''}
   <div class="kpi"><div><b>${money(tot)}</b><span>Total vendido</span></div><div><b>${ok.length}</b><span>Ventas</span></div><div><b>${units}</b><span>Unidades</span></div></div>
   ${Object.keys(byPay).length?`<div class="box">${Object.entries(byPay).map(([k,v])=>`<div class="tot" style="margin:2px 0"><span>${esc(k)}</span><span>${money(v)}</span></div>`).join('')}</div>`:''}
+  ${Object.keys(byWho).length>1?`<h2>Por vendedor</h2><div class="box">${Object.entries(byWho).map(([k,v])=>`<div class="tot" style="margin:2px 0"><span>${esc(k)}</span><span>${money(v)}</span></div>`).join('')}</div>`:''}
   ${top.length?`<h2>Lo más vendido</h2>${top.map(p=>`<div class="bar"><span>${esc(p.name)}</span><i style="width:${p.q/mx*100}%"></i><span>${p.q}</span></div>`).join('')}`:''}
   <h2>Detalle</h2>
-  ${ss.length?ss.slice().reverse().map(s=>`<div class="sale${s.void?' x':''}"><div class="h"><span>${esc(s.doc)} · ${hhmm(s.t)}</span><span>${money(s.total)}</span></div><div class="d">${s.lines.map(l=>esc(l.qty+' × '+l.name)).join(', ')} · ${esc(s.pay)}${s.exported?' · exportada':''}${s.void?' · anulada':''}</div>${!s.void&&!s.exported?`<button data-void="${esc(s.id)}" style="margin-top:6px;min-height:36px;font-size:14px">Anular</button>`:''}</div>`).join(''):'<div class="empty">Todavía no hay ventas este día.</div>'}`;
+  ${ss.length?ss.slice().reverse().map(s=>`<div class="sale${s.void?' x':''}"><div class="h"><span>${esc(s.doc)} · ${hhmm(s.t)}</span><span>${money(s.total)}</span></div><div class="d">${s.lines.map(l=>esc(l.qty+' × '+l.name)).join(', ')} · ${esc(s.pay)}${s.by?' · '+esc(s.by):''}${s.exported?' · exportada':''}${s.void?' · anulada':''}${s._pend?' · por subir':''}</div>${!s.void&&!s.exported?`<button data-void="${esc(s.id)}" style="margin-top:6px;min-height:36px;font-size:14px">Anular</button>`:''}</div>`).join(''):'<div class="empty">Todavía no hay ventas este día.</div>'}`;
   const dd=$('#day');dd&&dd.addEventListener('change',e=>{rVentas.day=e.target.value;rVentas()});
 }
 
 function rProductos(){
   $('#v-productos').innerHTML=`<h2>Catálogo</h2>
-  <div class="box"><b>Cargar desde tu planilla</b><p class="note" style="margin:4px 0 8px">Elige tu archivo de inventario (.xlsx). Se lee la hoja <i>Productos</i>: código, nombre, categoría, precio de venta y stock actual. Reemplaza el catálogo de la app.</p><button class="sec" data-import>Importar Excel</button>${S.importedAt?`<p class="note" style="margin:8px 0 0">Última carga: ${new Date(S.importedAt).toLocaleString('es-CL')}</p>`:''}</div>
+  <div class="box"><b>Cargar desde tu planilla</b><p class="note" style="margin:4px 0 8px">Elige tu archivo de inventario (.xlsx). Se lee la hoja <i>Productos</i>: código, nombre, categoría, precio de venta y stock actual. Reemplaza el catálogo del puesto en todos los teléfonos.</p><button class="sec" data-import>Importar Excel</button>${P.importedAt?`<p class="note" style="margin:8px 0 0">Última carga: ${new Date(P.importedAt).toLocaleString('es-CL')}</p>`:''}</div>
   <div class="row"><button data-new>Agregar producto</button></div>
-  ${S.products.map((p,i)=>`<div class="prod"><div><b>${esc(p.name)}</b><div class="note">${esc(p.code)} · ${money(p.price)}${p.stock!=null?' · stock '+esc(p.stock):''}</div></div><button data-edit="${i}" style="min-height:40px">Editar</button></div>`).join('')||'<div class="empty">Sin productos.</div>'}`;
+  ${products.map((p,i)=>`<div class="prod"><div><b>${esc(p.name)}</b><div class="note">${esc(p.code)} · ${money(p.price)}${p.stock!=null?' · stock '+esc(p.stock):''}</div></div><button data-edit="${i}" style="min-height:40px">Editar</button></div>`).join('')||'<div class="empty">Sin productos.</div>'}`;
 }
 
-function pending(){return S.sales.filter(s=>!s.void&&!s.exported)}
-function lastCierre(){return (S.cierres||[]).slice(-1)[0]}
+function pending(){return sales().filter(s=>!s.void&&!s.exported)}
+function lastCierre(){return cierres[0]}
 function rExportar(){
+  if($('#v-exportar').contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
   const pe=pending(),lines=pe.reduce((a,s)=>a+s.lines.length,0),lc=lastCierre();
   const cerrada=lc&&lc.saleIds&&pe.length&&pe.every(s=>lc.saleIds.includes(s.id));
-  const dis=pe.length?'':'disabled';
-  const bk=S.lastBackup?new Date(S.lastBackup).toLocaleString('es-CL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'nunca';
+  const dis=pe.length?'':'disabled',own=isOwner(),fmt=P.format||'simple';
+  const mem=(P.memberIds||[]).map(u=>({u,e:(P.emails||{})[u]||u,r:(P.roles||{})[u]}));
   $('#v-exportar').innerHTML=`<h2>Cierre del día</h2>
   <div class="kpi"><div><b>${pe.length}</b><span>Ventas sin exportar</span></div><div><b>${lines}</b><span>Filas para la planilla</span></div><div><b>${money(pe.reduce((a,s)=>a+s.total,0))}</b><span>Monto</span></div></div>
+  ${mem.length>1?'<p class="note">Incluye las ventas de todos los teléfonos del puesto.</p>':''}
   <div class="steps">
    <div class="st${cerrada?' done':''}"><span>1</span><div><b>Cuadrar la caja</b><p class="note">Cuenta el efectivo y compáralo con lo que dice la app.${cerrada?` Diferencia: <b>${lc.diff===0?'cuadrada':(lc.diff>0?'sobran ':'faltan ')+money(Math.abs(lc.diff))}</b>.`:''}</p><button class="${cerrada?'':'pri'}" data-cierre ${dis}>${cerrada?'Volver a cuadrar':'Cuadrar caja'}</button></div></div>
-   <div class="st${S.lastExcel&&S.lastExcel>=(pe.at(-1)?.t||0)&&pe.length?' done':''}"><span>2</span><div><b>Bajar el Excel</b><p class="note">Trae las filas para tu hoja Movimientos, el resumen y el cuadre de caja.</p><div class="row"><button class="sec" data-xlsx ${dis}>Bajar Excel</button><button data-copy ${dis}>Copiar filas</button></div></div></div>
+   <div class="st${L.lastExcel&&L.lastExcel>=(pe.at(-1)?.t||0)&&pe.length?' done':''}"><span>2</span><div><b>Bajar el Excel</b><p class="note">Trae las filas para tu hoja Movimientos, el resumen y el cuadre de caja.</p><div class="row"><button class="sec" data-xlsx ${dis}>Bajar Excel</button><button data-copy ${dis}>Copiar filas</button></div></div></div>
    <div class="st"><span>3</span><div><b>Pegar en tu planilla y marcar</b><p class="note">Pega las filas al final de la hoja Movimientos. Después márcalas aquí para no pegarlas dos veces.</p><button data-mark ${dis}>Marcar como exportadas</button></div></div>
   </div>
   <details class="box"><summary><b>¿Cómo pego las filas en mi planilla?</b></summary><ol>
-  <li>Abre el Excel que bajaste. La hoja <i>Movimientos</i> tiene las mismas columnas que la tuya, de A a ${S.format==='pro'?'H':'F'}.</li>
+  <li>Abre el Excel que bajaste. La hoja <i>Movimientos</i> tiene las mismas columnas que la tuya, de A a ${fmt==='pro'?'H':'F'}.</li>
   <li>Selecciona las filas debajo del encabezado y cópialas.</li>
   <li>En tu planilla, ve a la hoja <i>Movimientos</i>, haz clic en la columna A de la primera fila vacía y pega.</li>
   <li>El stock se descuenta solo. Las hojas <i>Resumen</i>, <i>Caja</i> y <i>Detalle</i> son para tu control.</li></ol>
   <p class="note" style="margin:6px 0 0">“Copiar filas” copia lo mismo como texto, para pegarlo directo en Excel o Google Sheets desde el celular.</p></details>
-  <h2>Respaldo</h2>
-  <p class="note">Las ventas viven solo en este teléfono. Guarda un respaldo al terminar cada jornada (en Drive, WhatsApp o el correo) y podrás recuperarlo aunque se borre el teléfono. Último respaldo: <b>${bk}</b>.</p>
-  <div class="row"><button class="sec" data-backup>Guardar respaldo</button><button data-restore>Restaurar respaldo</button></div>
-  <h2>Ajustes</h2>
-  <label for="bz">Nombre del negocio</label><input id="bz" value="${esc(S.biz)}">
-  <label for="ev">Evento o feria de hoy</label><input id="ev" value="${esc(S.event)}" placeholder="Ej: Feria navideña Plaza Ñuñoa">
+  <h2>Hoy</h2>
+  <label for="ev">Evento o feria de hoy (en este teléfono)</label><input id="ev" value="${esc(L.event||'')}" placeholder="Ej: Feria navideña Plaza Ñuñoa">
   <p class="note">El evento y el medio de pago quedan en la columna Observación de cada fila.</p>
+  <h2>Mi puesto</h2>
+  <label for="bz">Nombre del negocio</label><input id="bz" value="${esc(P.name)}" ${own?'':'disabled'}>
   <label for="fmt">Tu planilla es</label>
-  <select id="fmt"><option value="simple" ${S.format==='simple'?'selected':''}>Control de Inventario Simple</option><option value="pro" ${S.format==='pro'?'selected':''}>Control de Inventario Pro</option></select>
-  <div class="row" style="margin-top:12px"><button data-purge>Borrar ventas ya exportadas</button></div>
-  ${saveOk?'':'<p style="color:var(--red)">Este navegador no está guardando datos. Instala la app para no perder ventas.</p>'}`;
-  $('#fmt').addEventListener('change',e=>{S.format=e.target.value;save();rExportar()});
-  $('#bz').addEventListener('change',e=>{S.biz=e.target.value.trim();save();header()});
-  $('#ev').addEventListener('change',e=>{S.event=e.target.value.trim();save();header()});
+  <select id="fmt" ${own?'':'disabled'}><option value="simple" ${fmt==='simple'?'selected':''}>Control de Inventario Simple</option><option value="pro" ${fmt==='pro'?'selected':''}>Control de Inventario Pro</option></select>
+  <h2>Teléfonos del puesto</h2>
+  ${mem.map(m=>`<div class="prod"><div><b>${esc(m.e)}</b><div class="note">${m.r==='owner'?'Dueño':'Vendedor'}${m.u===user.uid?' · tú':''}</div></div>${own&&m.r!=='owner'?`<button data-kick="${esc(m.u)}" style="min-height:40px">Quitar</button>`:''}</div>`).join('')}
+  ${own?'<div class="row" style="margin-top:10px"><button class="sec" data-invite>Invitar otro teléfono</button></div>':''}
+  <h2>Cuenta</h2>
+  <p class="note">${esc(user.email||'')} · Tus ventas se guardan en la nube y en este teléfono. Si estás sin señal, se suben solas cuando vuelve.</p>
+  <div class="row"><button data-switch>Cambiar de puesto</button><button data-logout>Cerrar sesión</button></div>`;
+  $('#ev').addEventListener('change',e=>{L.event=e.target.value.trim();saveL();header()});
+  if(own){
+    $('#bz').addEventListener('change',e=>{const n=e.target.value.trim();if(n)F.updateDoc(dref('puestos',P.id),{name:n}).catch(fail)});
+    $('#fmt').addEventListener('change',e=>{F.updateDoc(dref('puestos',P.id),{format:e.target.value}).catch(fail)});
+  }
 }
 
 function cierre(){
   const pe=pending(),cash=pe.filter(s=>s.pay==='Efectivo').reduce((a,s)=>a+s.total,0);
   dialog(`<h2>Cuadrar la caja</h2>
   <p class="note">Ventas en efectivo según la app: <b>${money(cash)}</b></p>
-  <label>Fondo con el que partiste (sencillo)</label><input name="fondo" inputmode="numeric" value="${esc(S.fondo??'')}" placeholder="0">
+  <label>Fondo con el que partiste (sencillo)</label><input name="fondo" inputmode="numeric" value="${esc(L.fondo??'')}" placeholder="0">
   <label>Efectivo que contaste ahora</label><input name="cont" inputmode="numeric" placeholder="Total de billetes y monedas">
   <div class="box" id="cq"></div>`,'Guardar cuadre',d=>{
     const fondo=num(d.querySelector('[name=fondo]').value)||0,cont=num(d.querySelector('[name=cont]').value);
     if(cont==null){toast('Escribe el efectivo contado');return}
     const byPay={};pe.forEach(s=>byPay[s.pay]=(byPay[s.pay]||0)+s.total);
-    S.fondo=fondo;S.cierres=S.cierres||[];
-    S.cierres.push({t:Date.now(),event:S.event,fondo,contado:cont,esperado:fondo+cash,diff:cont-(fondo+cash),byPay,total:pe.reduce((a,s)=>a+s.total,0),n:pe.length,saleIds:pe.map(s=>s.id)});
-    save();rExportar();toast('Cuadre guardado. Ahora baja el Excel.')});
+    L.fondo=fondo;saveL();
+    const id=Date.now().toString(36)+L.dev;
+    F.setDoc(dref('puestos',P.id,'cierres',id),{t:Date.now(),event:L.event||'',by:user.email||'',fondo,contado:cont,esperado:fondo+cash,diff:cont-(fondo+cash),byPay,total:pe.reduce((a,s)=>a+s.total,0),n:pe.length,saleIds:pe.map(s=>s.id)}).catch(fail);
+    toast('Cuadre guardado. Ahora baja el Excel.')});
   const d=$('#dlg'),upd=()=>{const f=num(d.querySelector('[name=fondo]').value)||0,c=num(d.querySelector('[name=cont]').value),esp=f+cash;
     d.querySelector('#cq').innerHTML=`<div class="tot" style="margin:2px 0"><span>Debería haber</span><b style="font-size:20px">${money(esp)}</b></div>${c==null?'':`<div class="tot" style="margin:2px 0"><span>${c===esp?'Caja cuadrada':c>esp?'Sobran':'Faltan'}</span><b style="font-size:20px;color:${c===esp?'var(--ok)':'var(--red)'}">${money(Math.abs(c-esp))}</b></div>`}`};
   d.addEventListener('input',upd);upd();
 }
 
-async function backup(){
-  const data=JSON.stringify({app:'caja-feria',v:1,saved:Date.now(),state:S});
-  const ok=await deliver(new Blob([data],{type:'application/json'}),'respaldo_caja_'+today()+'.json');
-  if(ok){S.lastBackup=Date.now();save();if(view==='exportar')rExportar();toast('Respaldo guardado')}
-}
-async function restore(f){
-  try{const j=JSON.parse(await f.text());if(j.app!=='caja-feria'||!j.state||!Array.isArray(j.state.sales))throw 0;
-    const st=j.state,np=st.sales.filter(s=>!s.void&&!s.exported).length;
-    dialog(`<h2>Restaurar respaldo</h2><p>Del ${new Date(j.saved).toLocaleString('es-CL')}: ${st.products.length} productos y ${st.sales.length} ventas (${np} sin exportar).</p><p class="note">Reemplaza todo lo que hay ahora en este teléfono.</p>`,'Restaurar',()=>{S=st;save();header();go('ventas');toast('Respaldo restaurado')});
-  }catch(e){toast('Ese archivo no es un respaldo de la app')}
-}
-
 function rAyuda(){
   $('#v-ayuda').innerHTML=`<h2>Cómo se usa</h2>
   <div class="steps">
-   <div class="st"><span>1</span><div><b>Instálala</b><p class="note">Abre el enlace con internet una vez. En Android: menú ⋮ → “Agregar a pantalla de inicio”. En iPhone: Compartir → “Agregar a inicio”. Después funciona sin señal.</p></div></div>
+   <div class="st"><span>1</span><div><b>Instálala</b><p class="note">Abre el enlace con internet. En Android: menú ⋮ → “Agregar a pantalla de inicio”. En iPhone: Compartir → “Agregar a inicio”. Entra con tu cuenta; después funciona sin señal.</p></div></div>
    <div class="st"><span>2</span><div><b>Carga tus productos</b><p class="note">En <i>Productos</i> → <i>Importar Excel</i>, elige tu planilla de inventario. La app toma código, nombre, precio y stock de la hoja Productos. También puedes agregarlos a mano.</p></div></div>
-   <div class="st"><span>3</span><div><b>Vende</b><p class="note">Escribe el nombre de la feria en <i>Cerrar</i> → Ajustes. En <i>Vender</i> toca los productos, ajusta la cantidad, elige el medio de pago y toca <i>Registrar venta</i>.</p></div></div>
-   <div class="st"><span>4</span><div><b>Cierra el día</b><p class="note">En <i>Cerrar</i>: cuadra la caja, baja el Excel, pega las filas en la hoja Movimientos de tu planilla y márcalas como exportadas. Guarda un respaldo.</p></div></div>
+   <div class="st"><span>3</span><div><b>Suma a tu equipo</b><p class="note">En <i>Cerrar</i> → <i>Invitar otro teléfono</i> obtienes un código. La otra persona crea su cuenta, toca “Unirme a un puesto” y lo escribe. Comparten catálogo, stock y ventas.</p></div></div>
+   <div class="st"><span>4</span><div><b>Vende</b><p class="note">En <i>Vender</i> toca los productos, ajusta la cantidad, elige el medio de pago y toca <i>Registrar venta</i>.</p></div></div>
+   <div class="st"><span>5</span><div><b>Cierra el día</b><p class="note">En <i>Cerrar</i>: cuadra la caja, baja el Excel, pega las filas en la hoja Movimientos de tu planilla y márcalas como exportadas.</p></div></div>
   </div>
   <h2>Preguntas frecuentes</h2>
-  ${[['¿Necesito internet en la feria?','No. Solo para abrirla la primera vez. Las ventas se guardan en el teléfono.'],
-     ['¿Qué pasa si se me borra el teléfono?','Pierdes lo que no hayas exportado ni respaldado. Por eso conviene “Guardar respaldo” al final de cada jornada y mandarlo a tu Drive o a tu WhatsApp.'],
-     ['¿Puedo usarla en dos teléfonos?','Sí, pero cada teléfono guarda sus propias ventas. Al cerrar, baja el Excel de cada uno y pega ambos en tu planilla.'],
+  ${[['¿Necesito internet en la feria?','No. Las ventas se guardan en el teléfono y se suben solas a la nube cuando vuelve la señal. Arriba ves “Sin conexión · N por subir” mientras tanto.'],
+     ['¿Qué pasa si se me pierde el teléfono?','Las ventas que ya se subieron están en tu cuenta: entra desde otro teléfono y las verás. Solo se pierde lo que no alcanzó a subirse.'],
+     ['¿Puedo usarla en varios teléfonos?','Sí. El dueño invita a otros con un código y todos venden en el mismo puesto. Al cerrar, un solo Excel trae las ventas de todos.'],
      ['Me equivoqué en una venta','En <i>Ventas</i> toca <i>Anular</i> y regístrala de nuevo. Solo se pueden anular las que no has exportado.'],
      ['Hice un descuento','En el carrito toca <i>cambiar precio</i>. El precio real queda en la hoja Detalle del Excel.'],
      ['¿Con qué planilla funciona?','Con Control de Inventario Simple y Pro. Los códigos de producto deben ser los mismos en la app y en la planilla.']].map(([q,a])=>`<details class="box"><summary><b>${q}</b></summary><p style="margin:6px 0 0">${a}</p></details>`).join('')}
-  <p class="note" style="margin-top:20px">Caja de feria · versión 1.1</p>`;
+  <p class="note" style="margin-top:20px">Caja de feria · versión 2.0</p>`;
 }
 
 const R={vender:rVender,ventas:rVentas,productos:rProductos,exportar:rExportar,ayuda:rAyuda};
 function go(v){view=v;for(const b of document.querySelectorAll('nav button'))b.classList.toggle('on',b.dataset.v===v);for(const k in R)$('#v-'+k).hidden=k!==v;R[v]();rCart();scrollTo(0,0)}
+let rt;function refresh(){clearTimeout(rt);rt=setTimeout(()=>{header();if(!P)return;if($('#dlg').open&&view!=='vender')return;R[view]();rCart()},50)}
+
+/* ---------- sesión y puestos ---------- */
+F.onAuthStateChanged(auth,u=>{
+  user=u;closePuesto();if(unsubList){unsubList();unsubList=null}
+  if(!u){rLogin();header();return}
+  $('#v-login').hidden=true;
+  unsubList=F.onSnapshot(F.query(col('puestos'),F.where('memberIds','array-contains',u.uid)),snap=>{
+    puestos=snap.docs.map(d=>({id:d.id,...d.data()}));
+    if(P){const me=puestos.find(p=>p.id===P.id);if(!me&&!snap.metadata.fromCache){closePuesto();toast('Ya no eres parte de ese puesto');rSetup()}return}
+    if(creating)return;
+    const pick=puestos.find(p=>p.id===L.pid)||(puestos.length===1?puestos[0]:null);
+    if(pick)openPuesto(pick.id);else if(!snap.metadata.fromCache||puestos.length)rSetup();
+  },e=>{fail(e);rSetup()});
+});
+
+function closePuesto(){unsub.forEach(f=>f());unsub=[];P=null;products=[];salesMap=new Map();cierres=[];loaded=false;cart=[]}
+function openPuesto(id){
+  closePuesto();L.pid=id;saveL();
+  P={id,...(puestos.find(p=>p.id===id)||{name:'…'})};
+  showShell(true);go('vender');header();
+  const pr=dref('puestos',id);
+  unsub.push(F.onSnapshot(pr,d=>{if(d.exists()){P={id,...d.data()};refresh()}},e=>{if(e.code!=='permission-denied')fail(e)}));
+  unsub.push(F.onSnapshot(col('puestos',id,'productos'),s=>{products=s.docs.map(d=>d.data()).sort((a,b)=>String(a.code).localeCompare(String(b.code),'es',{numeric:true}));loaded=true;refresh()},fail));
+  const onSales=s=>{s.docChanges().forEach(c=>{if(c.type==='removed')salesMap.delete(c.doc.id);else salesMap.set(c.doc.id,{id:c.doc.id,...c.doc.data(),_pend:c.doc.metadata.hasPendingWrites})});
+    s.docs.forEach(d=>{const x=salesMap.get(d.id);if(x)x._pend=d.metadata.hasPendingWrites});
+    pendingUp=sales().filter(x=>x._pend).length;refresh()};
+  const since=Date.now()-35*864e5;
+  unsub.push(F.onSnapshot(F.query(col('puestos',id,'ventas'),F.where('t','>=',since)),{includeMetadataChanges:true},onSales,fail));
+  unsub.push(F.onSnapshot(F.query(col('puestos',id,'ventas'),F.where('exported','==',false)),{includeMetadataChanges:true},onSales,fail));
+  unsub.push(F.onSnapshot(F.query(col('puestos',id,'cierres'),F.orderBy('t','desc'),F.limit(30)),s=>{cierres=s.docs.map(d=>({id:d.id,...d.data()}));refresh()},fail));
+}
+async function createPuesto(){
+  const name=($('#pn').value||'').trim();if(!name){toast('Escribe el nombre del negocio');return}
+  const ref=F.doc(col('puestos'));
+  const fmt=OLD&&OLD.format||'simple';
+  creating=true;
+  try{await F.setDoc(ref,{name,ownerId:user.uid,memberIds:[user.uid],roles:{[user.uid]:'owner'},emails:{[user.uid]:user.email||''},format:fmt,plan:'gratis',created:Date.now()})}catch(e){creating=false;return fail(e)}
+  // trae los datos que este teléfono tenía antes de las cuentas
+  if(OLD&&!OLD.demo&&(OLD.products||[]).length){
+    const ops=[];OLD.products.forEach(p=>ops.push(b=>b.set(dref('puestos',ref.id,'productos',pidOf(p.code)),clean(p))));
+    (OLD.sales||[]).filter(s=>!s.void&&!s.exported).forEach(s=>ops.push(b=>b.set(dref('puestos',ref.id,'ventas',s.id),{...clean(s),uid:user.uid,by:user.email||'',exported:false,void:false})));
+    await runOps(ops);localStorage.setItem('cajaFeria.v1.migrado',localStorage.getItem('cajaFeria.v1'));localStorage.removeItem('cajaFeria.v1');OLD=null;
+    toast('Subí los productos y ventas que tenías en este teléfono');
+  }
+  creating=false;openPuesto(ref.id);
+}
+const clean=o=>JSON.parse(JSON.stringify(o));
+async function runOps(ops){for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(db);ops.slice(i,i+400).forEach(f=>f(b));await b.commit().catch(fail)}}
+async function joinPuesto(){
+  const code=($('#jc').value||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<6){toast('El código tiene 6 letras o números');return}
+  try{
+    const inv=await F.getDoc(dref('invitaciones',code));
+    if(!inv.exists())return toast('Ese código no existe. Revisa que esté bien escrito.');
+    const v=inv.data();if(v.exp<Date.now())return toast('Ese código venció. Pide uno nuevo al dueño.');
+    if(puestos.some(p=>p.id===v.pid))return openPuesto(v.pid);
+    await F.updateDoc(dref('puestos',v.pid),{memberIds:F.arrayUnion(user.uid),['roles.'+user.uid]:'vendedor',['emails.'+user.uid]:user.email||'',lastJoin:code});
+    L.pid=v.pid;saveL();toast('Te uniste a '+(v.name||'el puesto'));
+  }catch(e){if(e.code==='unavailable')toast('Necesitas internet para unirte');else fail(e)}
+}
+async function invite(){
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code='';const r=crypto.getRandomValues(new Uint8Array(6));r.forEach(x=>code+=A[x%A.length]);
+  try{await F.setDoc(dref('invitaciones',code),{pid:P.id,name:P.name,by:user.uid,exp:Date.now()+7*864e5})}catch(e){if(e.code==='unavailable')return toast('Necesitas internet para invitar');return fail(e)}
+  dialog(`<h2>Código de invitación</h2><p class="code">${code}</p><p>La otra persona abre la app, crea su cuenta, toca <b>Unirme a un puesto</b> y escribe este código. Vale por 7 días.</p>`,'Listo',()=>{});
+}
+// guarda exp como número (ms) para comparar en reglas: ver firestore.rules (inv.exp > request.time)
 
 /* ---------- acciones ---------- */
 function add(code){const p=prod(code);if(!p)return;const l=cart.find(l=>l.code===code);if(l)l.qty++;else cart.push({code:p.code,name:p.name,price:+p.price||0,qty:1});rVender();rCart()}
 function sell(){
   cart=cart.filter(l=>l.qty>0);if(!cart.length)return;
-  const now=Date.now();S.seq=(S.seq||0)+1;
-  const s={id:now.toString(36)+Math.random().toString(36).slice(2,6),doc:'V-'+String(S.seq).padStart(4,'0'),t:now,event:S.event,pay,lines:cart.map(l=>({...l})),total:cart.reduce((a,l)=>a+l.qty*l.price,0)};
-  S.sales.push(s);s.lines.forEach(l=>{const p=prod(l.code);if(p&&p.stock!=null)p.stock-=l.qty});
-  save();cart=[];pay='Efectivo';toast(s.doc+' registrada · '+money(s.total));rVender();rCart();
+  const now=Date.now();L.seq=(L.seq||0)+1;saveL();
+  const ref=F.doc(col('puestos',P.id,'ventas'));
+  const s={doc:'V-'+L.dev+'-'+String(L.seq).padStart(4,'0'),t:now,event:L.event||'',pay,lines:cart.map(l=>({code:l.code,name:l.name,price:l.price,qty:l.qty})),total:cart.reduce((a,l)=>a+l.qty*l.price,0),uid:user.uid,by:user.email||'',dev:L.dev,exported:false,void:false};
+  const b=F.writeBatch(db);b.set(ref,s);
+  const q2={};s.lines.forEach(l=>q2[l.code]=(q2[l.code]||0)+l.qty);
+  for(const c in q2){const p=prod(c);if(p&&p.stock!=null)b.update(dref('puestos',P.id,'productos',pidOf(c)),{stock:F.increment(-q2[c])})}
+  commit(b);cart=[];pay='Efectivo';toast(s.doc+' registrada · '+money(s.total));rVender();rCart();
 }
-function voidSale(id){const s=S.sales.find(s=>s.id===id);if(!s)return;dialog(`<h2>¿Anular ${esc(s.doc)}?</h2><p>${money(s.total)}. El stock vuelve a la app y la venta no se exporta.</p>`,'Anular',()=>{s.void=true;s.lines.forEach(l=>{const p=prod(l.code);if(p&&p.stock!=null)p.stock+=l.qty});save();rVentas()})}
+function voidSale(id){const s=salesMap.get(id);if(!s)return;dialog(`<h2>¿Anular ${esc(s.doc)}?</h2><p>${money(s.total)}. El stock vuelve y la venta no se exporta.</p>`,'Anular',()=>{
+  const b=F.writeBatch(db);b.update(dref('puestos',P.id,'ventas',id),{void:true,voidBy:user.email||''});
+  const q2={};s.lines.forEach(l=>q2[l.code]=(q2[l.code]||0)+l.qty);
+  for(const c in q2){const p=prod(c);if(p&&p.stock!=null)b.update(dref('puestos',P.id,'productos',pidOf(c)),{stock:F.increment(q2[c])})}
+  commit(b)})}
 
-function dialog(html,okTxt,onOk){const d=$('#dlg');d.innerHTML=`<form method="dialog">${html}<div class="row" style="margin-top:14px"><button value="no">Cancelar</button><button class="pri" value="ok">${esc(okTxt)}</button></div></form>`;d.onclose=()=>{if(d.returnValue==='ok')onOk(d)};d.returnValue='';d.showModal()}
+function dialog(html,okTxt,onOk){const d=$('#dlg');d.innerHTML=`<form method="dialog">${html}<div class="row" style="margin-top:14px"><button value="no">Cancelar</button><button class="pri" value="ok">${esc(okTxt)}</button></div></form>`;d.onclose=()=>{if(d.returnValue==='ok')onOk(d);refresh()};d.returnValue='';d.showModal()}
 
 function editProd(i){
-  const p=i==null?{code:'',name:'',cat:'',price:'',stock:''}:S.products[i];
+  const p=i==null?{code:'',name:'',cat:'',price:'',stock:''}:products[i];
   dialog(`<h2>${i==null?'Nuevo producto':'Editar producto'}</h2>
-  <label>Código (igual que en tu planilla)</label><input name="code" value="${esc(p.code)}" required>
+  <label>Código (igual que en tu planilla)</label><input name="code" value="${esc(p.code)}" ${i==null?'':'readonly'} required>
   <label>Nombre</label><input name="name" value="${esc(p.name)}" required>
   <label>Precio de venta</label><input name="price" inputmode="numeric" value="${esc(p.price)}">
   <label>Stock (opcional)</label><input name="stock" inputmode="numeric" value="${esc(p.stock??'')}">
   ${i!=null?'<label><input type="checkbox" name="del" style="width:auto;min-height:0"> Eliminar este producto</label>':''}`,'Guardar',d=>{
     const f=n=>d.querySelector(`[name=${n}]`);const code=f('code').value.trim(),name=f('name').value.trim();
-    if(i!=null&&f('del').checked){S.products.splice(i,1)}
-    else{if(!code||!name){toast('Falta código o nombre');return}
-      if(S.products.some((x,j)=>x.code===code&&j!==i)){toast('Ese código ya existe');return}
-      const st=f('stock').value.trim();const np={code,name,cat:p.cat||'',price:num(f('price').value)||0,stock:st===''?null:num(st)};
-      if(i==null)S.products.push(np);else S.products[i]=np}
-    S.demo=false;save();rProductos()})
+    const ref=dref('puestos',P.id,'productos',pidOf(code||p.code));
+    if(i!=null&&f('del').checked){F.deleteDoc(ref).catch(fail);return}
+    if(!code||!name){toast('Falta código o nombre');return}
+    if(i==null&&prod(code)){toast('Ese código ya existe');return}
+    const st=f('stock').value.trim();
+    F.setDoc(ref,{code,name,cat:p.cat||'',price:num(f('price').value)||0,stock:st===''?null:num(st)}).catch(fail)})
 }
 const num=v=>{if(typeof v==='number')return v;v=String(v??'').trim().replace(/[$\s]/g,'');if(/,\d{1,2}$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(/[.,](?=\d{3}\b)/g,'');const n=parseFloat(v);return isNaN(n)?null:n};
 
@@ -309,30 +430,27 @@ function movRows(sales,fmt){
 const HEAD={simple:['Fecha','Tipo','Código','Producto','Cantidad','Observación'],pro:['Fecha','Tipo','Código','Producto','Cantidad','Costo unitario (solo entradas)','Documento','Observación']};
 
 function buildWorkbook(sales){
-  const fmt=S.format,mov=[HEAD[fmt],...movRows(sales,fmt)];
+  const fmt=P.format||'simple',mov=[HEAD[fmt],...movRows(sales,fmt)];
   const byP={},byPay={};let tot=0;
   sales.forEach(s=>{tot+=s.total;byPay[s.pay]=(byPay[s.pay]||0)+s.total;s.lines.forEach(l=>{const k=l.code;byP[k]=byP[k]||[l.code,l.name,0,0];byP[k][2]+=l.qty;byP[k][3]+=l.qty*l.price})});
   const days=[...new Set(sales.map(s=>dayKey(s.t)))];
-  const res=[[S.biz+' · cierre de ventas'],['Evento',[...new Set(sales.map(s=>s.event).filter(Boolean))].join(', ')||'—'],['Días',days.join(', ')],['Ventas',sales.length],['Total vendido',tot],[],['Código','Producto','Unidades','Monto'],...Object.values(byP).sort((a,b)=>b[3]-a[3]),[],['Medio de pago','Monto'],...Object.entries(byPay)];
-  const ids=new Set(sales.map(s=>s.id)),cs=(S.cierres||[]).filter(c=>c.saleIds&&c.saleIds.some(i=>ids.has(i)));
-  const caja=[['Cuadre','Fondo inicial','Efectivo esperado','Efectivo contado','Diferencia','Total vendido','Ventas','Efectivo','Tarjeta','Transferencia'],...cs.map(c=>[new Date(c.t).toLocaleString('es-CL')+(c.event?' · '+c.event:''),c.fondo,c.esperado,c.contado,c.diff,c.total,c.n,c.byPay.Efectivo||0,c.byPay.Tarjeta||0,c.byPay.Transferencia||0])];
+  const res=[[P.name+' · cierre de ventas'],['Evento',[...new Set(sales.map(s=>s.event).filter(Boolean))].join(', ')||'—'],['Días',days.join(', ')],['Ventas',sales.length],['Total vendido',tot],[],['Código','Producto','Unidades','Monto'],...Object.values(byP).sort((a,b)=>b[3]-a[3]),[],['Medio de pago','Monto'],...Object.entries(byPay)];
+  const ids=new Set(sales.map(s=>s.id)),cs=cierres.filter(c=>c.saleIds&&c.saleIds.some(i=>ids.has(i))).reverse();
+  const caja=[['Cuadre','Por','Fondo inicial','Efectivo esperado','Efectivo contado','Diferencia','Total vendido','Ventas','Efectivo','Tarjeta','Transferencia'],...cs.map(c=>[new Date(c.t).toLocaleString('es-CL')+(c.event?' · '+c.event:''),c.by||'',c.fondo,c.esperado,c.contado,c.diff,c.total,c.n,c.byPay.Efectivo||0,c.byPay.Tarjeta||0,c.byPay.Transferencia||0])];
   if(!cs.length)caja.push(['Sin cuadre de caja registrado']);
-  const det=[['N° venta','Fecha','Hora','Evento','Medio de pago','Código','Producto','Cantidad','Precio unitario','Subtotal']];
-  sales.forEach(s=>s.lines.forEach(l=>{const d=new Date(s.t);det.push([s.doc,new Date(d.getFullYear(),d.getMonth(),d.getDate()),hhmm(s.t),s.event||'',s.pay,l.code,l.name,l.qty,l.price,l.qty*l.price])}));
-  return XLSX.write([{name:'Movimientos',rows:mov,widths:fmt==='pro'?[12,9,10,30,10,14,11,40]:[12,9,10,30,10,40]},{name:'Resumen',rows:res,widths:[14,30,12,14]},{name:'Caja',rows:caja,widths:[22,12,12,12,12,14,10]},{name:'Detalle',rows:det,widths:[10,12,7,22,14,10,30,9,13,12]}]);
+  const det=[['N° venta','Fecha','Hora','Evento','Medio de pago','Código','Producto','Cantidad','Precio unitario','Subtotal','Vendedor']];
+  sales.forEach(s=>s.lines.forEach(l=>{const d=new Date(s.t);det.push([s.doc,new Date(d.getFullYear(),d.getMonth(),d.getDate()),hhmm(s.t),s.event||'',s.pay,l.code,l.name,l.qty,l.price,l.qty*l.price,s.by||''])}));
+  return XLSX.write([{name:'Movimientos',rows:mov,widths:fmt==='pro'?[12,9,10,30,10,14,13,40]:[12,9,10,30,10,40]},{name:'Resumen',rows:res,widths:[14,30,12,14]},{name:'Caja',rows:caja,widths:[22,22,12,12,12,12,14,10]},{name:'Detalle',rows:det,widths:[13,12,7,22,14,10,30,9,13,12,24]}]);
 }
 
 async function deliver(blob,name){
-  try{const dl=await dlCap;if(dl){await dl.save({filename:name,data:blob});return true}}catch(e){toast('Descarga cancelada');return false}
   const file=new File([blob],name,{type:blob.type});
   if(navigator.canShare&&navigator.canShare({files:[file]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){try{await navigator.share({files:[file],title:name});return true}catch(e){if(e.name==='AbortError')return false}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);return true;
 }
-const dlCap=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
-
-async function exportX(){const pe=pending();if(!pe.length)return;const blob=buildWorkbook(pe);const ok=await deliver(blob,'ventas_'+today()+'.xlsx');if(ok){S.lastExcel=Date.now();save();if(view==='exportar')rExportar()}if(ok)toast('Excel listo. Cuando lo pegues, márcalas como exportadas.')}
+async function exportX(){const pe=pending();if(!pe.length)return;const blob=buildWorkbook(pe);const ok=await deliver(blob,'ventas_'+today()+'.xlsx');if(ok){L.lastExcel=Date.now();saveL();refresh();toast('Excel listo. Cuando lo pegues, márcalas como exportadas.')}}
 async function copyRows(){
-  const rows=movRows(pending(),S.format).map(r=>r.map(v=>v instanceof Date?pad(v.getDate())+'-'+pad(v.getMonth()+1)+'-'+v.getFullYear():v??'').join('\t')).join('\n');
+  const rows=movRows(pending(),P.format||'simple').map(r=>r.map(v=>v instanceof Date?pad(v.getDate())+'-'+pad(v.getMonth()+1)+'-'+v.getFullYear():v??'').join('\t')).join('\n');
   try{await navigator.clipboard.writeText(rows);toast('Filas copiadas. Pégalas en la columna A de Movimientos.')}catch(e){toast('No se pudo copiar en este navegador')}
 }
 
@@ -342,8 +460,8 @@ async function importFile(f){
     const sh=wb.find(s=>norm(s.name)==='productos')||wb[0];
     const rows=sh.rows,hi=rows.findIndex(r=>r&&r.some(v=>norm(v)==='codigo'));
     if(hi<0)throw new Error('No encontré la columna “Código” en la hoja '+sh.name);
-    const h=rows[hi].map(norm),col=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}return -1};
-    const c={code:col('codigo'),name:col('producto','nombre','descripcion'),cat:col('categoria'),price:col('precio de venta','precio'),stock:col('stock actual'),stock0:col('stock inicial')};
+    const h=rows[hi].map(norm),col2=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}return -1};
+    const c={code:col2('codigo'),name:col2('producto','nombre','descripcion'),cat:col2('categoria'),price:col2('precio de venta','precio'),stock:col2('stock actual'),stock0:col2('stock inicial')};
     const out=[];
     for(const r of rows.slice(hi+1)){if(!r)continue;const code=String(r[c.code]??'').trim();if(!code)continue;
       let st=c.stock>=0?num(r[c.stock]):null;if(st==null&&c.stock0>=0)st=num(r[c.stock0]);
@@ -351,11 +469,14 @@ async function importFile(f){
     if(!out.length)throw new Error('La hoja '+sh.name+' no tiene productos con código');
     const dup=out.length-new Set(out.map(p=>p.code)).size;
     const noStock=c.stock>=0&&out.every(p=>p.stock==null);
-    dialog(`<h2>Cargar ${out.length} productos</h2><p>Desde la hoja <b>${esc(sh.name)}</b>. Reemplaza el catálogo actual de la app. Las ventas ya registradas no se tocan.</p>${dup?`<p style="color:var(--red)">Hay ${dup} código(s) repetidos en tu planilla: se usará el primero.</p>`:''}${noStock?'<p class="note">Tu archivo no trae el stock calculado (ábrelo y guárdalo en Excel antes). Se usará el stock inicial.</p>':''}`,'Cargar',()=>{
-      const seen=new Set();S.products=out.filter(p=>!seen.has(p.code)&&seen.add(p.code));S.demo=false;S.importedAt=Date.now();
-      const nb=wb.find(s=>norm(s.name)==='configuracion');if(nb){const r=nb.rows.find(r=>r&&norm(r[0])==='nombre del negocio');if(r&&r[1])S.biz=String(r[1])}
-      S.format=c.stock>=0&&h.includes('costo promedio')?'pro':(h.includes('stock minimo')?'simple':S.format);
-      save();header();rProductos();toast('Catálogo cargado')});
+    dialog(`<h2>Cargar ${out.length} productos</h2><p>Desde la hoja <b>${esc(sh.name)}</b>. Reemplaza el catálogo del puesto en todos sus teléfonos. Las ventas ya registradas no se tocan.</p>${dup?`<p style="color:var(--red)">Hay ${dup} código(s) repetidos en tu planilla: se usará el primero.</p>`:''}${noStock?'<p class="note">Tu archivo no trae el stock calculado (ábrelo y guárdalo en Excel antes). Se usará el stock inicial.</p>':''}`,'Cargar',()=>{
+      const seen=new Set(),list=out.filter(p=>!seen.has(p.code)&&seen.add(p.code)),keep=new Set(list.map(p=>pidOf(p.code)));
+      const ops=list.map(p=>b=>b.set(dref('puestos',P.id,'productos',pidOf(p.code)),p));
+      products.forEach(p=>{const id=pidOf(p.code);if(!keep.has(id))ops.push(b=>b.delete(dref('puestos',P.id,'productos',id)))});
+      const upd={importedAt:Date.now()};
+      if(isOwner()){const fm=c.stock>=0&&h.includes('costo promedio')?'pro':(h.includes('stock minimo')?'simple':null);if(fm)upd.format=fm;
+        ops.push(b=>b.update(dref('puestos',P.id),upd))}
+      runOps(ops);toast('Catálogo cargado')});
   }catch(e){toast(e.message||'No se pudo leer el archivo')}
 }
 const norm=v=>String(v??'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
@@ -377,17 +498,23 @@ document.addEventListener('click',e=>{
   else if(d.edit)editProd(+d.edit);
   else if(d.xlsx!=null)exportX();
   else if(d.cierre!=null)cierre();
-  else if(d.backup!=null)backup();
-  else if(d.restore!=null)$('#bfile').click();
-  else if(d.welcome!=null){S.welcomed=true;save();rVender()}
   else if(d.copy!=null)copyRows();
-  else if(d.mark!=null){const pe=pending();dialog(`<h2>¿Ya pegaste las ${pe.length} ventas?</h2><p>Quedan marcadas y no saldrán en el próximo Excel.</p>`,'Sí, marcar',()=>{pe.forEach(s=>s.exported=Date.now());save();rExportar()})}
-  else if(d.purge!=null){const n=S.sales.filter(s=>s.exported||s.void).length;dialog(`<h2>¿Borrar ${n} ventas exportadas o anuladas?</h2><p>Libera espacio en el teléfono. Las que faltan por exportar se quedan.</p>`,'Borrar',()=>{S.sales=S.sales.filter(s=>!s.exported&&!s.void);save();rExportar()})}
+  else if(d.mark!=null){const pe=pending();dialog(`<h2>¿Ya pegaste las ${pe.length} ventas?</h2><p>Quedan marcadas para todo el puesto y no saldrán en el próximo Excel.</p>`,'Sí, marcar',()=>{const now=Date.now();runOps(pe.map(s=>b=>b.update(dref('puestos',P.id,'ventas',s.id),{exported:now})))})}
+  else if(d.google!=null){F.signInWithPopup(auth,new F.GoogleAuthProvider()).catch(err=>rLogin(authMsg(err)))}
+  else if(d.reset!=null){e.preventDefault();const em=($('#em').value||'').trim();if(!em)return toast('Escribe tu correo arriba');F.sendPasswordResetEmail(auth,em).then(()=>toast('Te mandamos un correo para cambiar la contraseña')).catch(err=>toast(authMsg(err)))}
+  else if(d.logout!=null){e.preventDefault();dialog('<h2>¿Cerrar sesión?</h2><p>Las ventas que aún no se suben podrían perderse si cierras sesión sin internet.</p>'+(pendingUp?`<p style="color:var(--red)">Hay ${pendingUp} venta(s) por subir.</p>`:''),'Cerrar sesión',()=>{L.pid=null;saveL();F.signOut(auth)})}
+  else if(d.create!=null)createPuesto();
+  else if(d.join!=null)joinPuesto();
+  else if(d.open)openPuesto(d.open);
+  else if(d.switch!=null){closePuesto();L.pid=null;saveL();rSetup();header()}
+  else if(d.invite!=null)invite();
+  else if(d.kick){const em=(P.emails||{})[d.kick]||'este teléfono';dialog(`<h2>¿Quitar a ${esc(em)}?</h2><p>Ya no podrá ver ni registrar ventas en este puesto.</p>`,'Quitar',()=>{F.updateDoc(dref('puestos',P.id),{memberIds:F.arrayRemove(d.kick),['roles.'+d.kick]:F.deleteField(),['emails.'+d.kick]:F.deleteField()}).catch(fail)})}
 });
 document.addEventListener('change',e=>{if(e.target.dataset.q!=null){const n=parseInt(e.target.value,10);const i=+e.target.dataset.q;if(n>0)cart[i].qty=n;else cart.splice(i,1);rCart();rVender()}});
 $('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)importFile(f);e.target.value=''});
-$('#bfile').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f);e.target.value=''});
+addEventListener('online',header);addEventListener('offline',header);
 
+/* ---------- XLSX mínimo (sin librerías, funciona sin internet) ---------- */
 /* ---------- XLSX mínimo (sin librerías, funciona sin internet) ---------- */
 const XLSX=(()=>{
   const enc=new TextEncoder(),T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0}
@@ -458,8 +585,8 @@ const XLSX=(()=>{
 })();
 
 /* ---------- inicio ---------- */
-header();go('vender');
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!(window.claude)){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+header();
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!EMU){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>
 </body>

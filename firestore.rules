@@ -1,0 +1,67 @@
+rules_version = '2';
+// Reglas de seguridad de Caja de feria.
+// Un "puesto" es un negocio; sus miembros (memberIds) comparten catálogo, ventas y cierres.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function puesto(p) { return get(/databases/$(database)/documents/puestos/$(p)).data; }
+    function isMember(p) { return signed() && request.auth.uid in puesto(p).memberIds; }
+    function isOwner(p) { return signed() && puesto(p).ownerId == request.auth.uid; }
+
+    function validNew() {
+      let d = request.resource.data;
+      return d.ownerId == request.auth.uid
+        && d.memberIds == [request.auth.uid]
+        && d.roles.keys().hasOnly([request.auth.uid])
+        && d.roles[request.auth.uid] == 'owner'
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80;
+    }
+    function ownerEdit() {
+      return signed() && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.auth.uid in request.resource.data.memberIds
+        && request.resource.data.roles[request.auth.uid] == 'owner';
+    }
+    function joining(p) {
+      let d = request.resource.data;
+      let inv = get(/databases/$(database)/documents/invitaciones/$(d.lastJoin)).data;
+      return signed()
+        && !(request.auth.uid in resource.data.memberIds)
+        && d.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'roles', 'emails', 'lastJoin'])
+        && d.memberIds == resource.data.memberIds.concat([request.auth.uid])
+        && d.roles.diff(resource.data.roles).affectedKeys().hasOnly([request.auth.uid])
+        && d.roles[request.auth.uid] == 'vendedor'
+        && d.emails.diff(resource.data.emails).affectedKeys().hasOnly([request.auth.uid])
+        && inv.pid == p && inv.exp > request.time.toMillis();
+    }
+
+    match /puestos/{p} {
+      allow read: if signed() && request.auth.uid in resource.data.memberIds;
+      allow create: if signed() && validNew();
+      allow update: if ownerEdit() || joining(p);
+      allow delete: if signed() && resource.data.ownerId == request.auth.uid;
+
+      match /productos/{id} {
+        allow read, create, update, delete: if isMember(p);
+      }
+      match /ventas/{id} {
+        allow read: if isMember(p);
+        allow create: if isMember(p) && request.resource.data.uid == request.auth.uid;
+        allow update: if isMember(p) && request.resource.data.uid == resource.data.uid;
+        allow delete: if isOwner(p);
+      }
+      match /cierres/{id} {
+        allow read, create: if isMember(p);
+        allow update, delete: if isOwner(p);
+      }
+    }
+
+    match /invitaciones/{code} {
+      allow get: if signed();
+      allow list: if false;
+      allow create: if isOwner(request.resource.data.pid)
+        && request.resource.data.by == request.auth.uid && code.size() >= 6;
+      allow delete: if signed() && resource.data.by == request.auth.uid;
+    }
+  }
+}
