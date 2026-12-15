@@ -205,7 +205,8 @@ function rCart(){
 
 function rVentas(){
   const all=sales(),days=[...new Set(all.map(s=>dayKey(s.t)))].sort().reverse();
-  if(!rVentas.day||!days.includes(rVentas.day))rVentas.day=days[0]||today();
+  /* si aparece un día nuevo (o cambia la fecha), saltar a él; si no, respetar el día elegido */
+  const last=days[0]||today();if(!rVentas.day||!days.includes(rVentas.day)||rVentas.last!==last)rVentas.day=last;rVentas.last=last;
   const ss=all.filter(s=>dayKey(s.t)===rVentas.day),ok=ss.filter(s=>!s.void);
   const tot=ok.reduce((a,s)=>a+s.total,0),units=ok.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+l.qty,0),0);
   const byPay={};ok.forEach(s=>byPay[s.pay]=(byPay[s.pay]||0)+s.total);
