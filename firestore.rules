@@ -1,5 +1,5 @@
 rules_version = '2';
-// Reglas de seguridad de Caja de feria.
+// Reglas de seguridad de Caja Pyme.
 // Un "puesto" es un negocio; sus miembros (memberIds) comparten catálogo, ventas y cierres.
 service cloud.firestore {
   match /databases/{database}/documents {

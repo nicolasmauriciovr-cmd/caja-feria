@@ -1,4 +1,4 @@
-# Caja de feria
+# Caja Pyme
 
 App web instalable para registrar ventas en ferias y eventos desde el celular, sin internet.
 
