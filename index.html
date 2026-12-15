@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Caja de feria</title>
-<meta name="claude:search" content="Caja de feria es una app para registrar ventas en ferias y eventos desde el celular, sin computador y sin internet, con cuentas para compartir un puesto entre varios teléfonos. Se elige el producto del catálogo, se indica la cantidad y el medio de pago, y al final del día se baja un Excel con las salidas listo para pegar en la hoja Movimientos de una planilla de inventario. Funciona como un punto de venta simple o caja registradora móvil.">
+<title>Caja Pyme</title>
+<meta name="claude:search" content="Caja Pyme es una app para registrar ventas en ferias y eventos desde el celular, sin computador y sin internet, con cuentas para compartir un puesto entre varios teléfonos. Se elige el producto del catálogo, se indica la cantidad y el medio de pago, y al final del día se baja un Excel con las salidas listo para pegar en la hoja Movimientos de una planilla de inventario. Funciona como un punto de venta simple o caja registradora móvil.">
 <meta name="theme-color" content="#e3120b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -86,7 +86,7 @@ dialog::backdrop{background:#0008}
 </style>
 </head>
 <body>
-<header><span class="tab"></span><div><h1 id="biz">Caja de feria</h1><div class="ev" id="evlbl">Sin evento</div></div></header>
+<header><span class="tab"></span><div><h1 id="biz">Caja Pyme</h1><div class="ev" id="evlbl">Sin evento</div></div></header>
 <main>
 <section id="v-login" hidden></section>
 <section id="v-setup" hidden></section>
@@ -145,7 +145,7 @@ const commit=b=>b.commit().catch(fail);
 
 /* ---------- vistas ---------- */
 function header(){
-  $('#biz').textContent=P?P.name:'Caja de feria';
+  $('#biz').textContent=P?P.name:'Caja Pyme';
   const off=!navigator.onLine;
   $('#evlbl').innerHTML=esc((L.event?L.event+' · ':'')+new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'}))+(user&&P?` · <span class="sync ${off||pendingUp?'off':''}">${off?'Sin conexión':'En línea'}${pendingUp?` · ${pendingUp} por subir`:''}</span>`:'');
 }
@@ -310,7 +310,7 @@ function rAyuda(){
      ['Me equivoqué en una venta','En <i>Ventas</i> toca <i>Anular</i> y regístrala de nuevo. Solo se pueden anular las que no has exportado.'],
      ['Hice un descuento','En el carrito toca <i>cambiar precio</i>. El precio real queda en la hoja Detalle del Excel.'],
      ['¿Con qué planilla funciona?','Con Control de Inventario Simple y Pro. Los códigos de producto deben ser los mismos en la app y en la planilla.']].map(([q,a])=>`<details class="box"><summary><b>${q}</b></summary><p style="margin:6px 0 0">${a}</p></details>`).join('')}
-  <p class="note" style="margin-top:20px">Caja de feria · versión 2.0</p>`;
+  <p class="note" style="margin-top:20px">Caja Pyme · versión 2.1</p>`;
 }
 
 const R={vender:rVender,ventas:rVentas,productos:rProductos,exportar:rExportar,ayuda:rAyuda};
