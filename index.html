@@ -205,7 +205,8 @@ function rCart(){
 
 function rVentas(){
   const all=sales(),days=[...new Set(all.map(s=>dayKey(s.t)))].sort().reverse();
-  if(!rVentas.day||!days.includes(rVentas.day))rVentas.day=days[0]||today();
+  /* si aparece un día nuevo (o cambia la fecha), saltar a él; si no, respetar el día elegido */
+  const last=days[0]||today();if(!rVentas.day||!days.includes(rVentas.day)||rVentas.last!==last)rVentas.day=last;rVentas.last=last;
   const ss=all.filter(s=>dayKey(s.t)===rVentas.day),ok=ss.filter(s=>!s.void);
   const tot=ok.reduce((a,s)=>a+s.total,0),units=ok.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+l.qty,0),0);
   const byPay={};ok.forEach(s=>byPay[s.pay]=(byPay[s.pay]||0)+s.total);
@@ -247,18 +248,19 @@ function rExportar(){
    <div class="st"><span>3</span><div><b>Pegar en tu planilla y marcar</b><p class="note">Pega las filas al final de la hoja Movimientos. Después márcalas aquí para no pegarlas dos veces.</p><button data-mark ${dis}>Marcar como exportadas</button></div></div>
   </div>
   <details class="box"><summary><b>¿Cómo pego las filas en mi planilla?</b></summary><ol>
-  <li>Abre el Excel que bajaste. La hoja <i>Movimientos</i> tiene las mismas columnas que la tuya, de A a ${fmt==='pro'?'H':'F'}.</li>
+  <li>Abre el Excel que bajaste. La hoja <i>Movimientos</i> tiene las mismas columnas que la tuya, de A a ${fmt==='pyme'?'I':fmt==='pro'?'H':'F'}.</li>
   <li>Selecciona las filas debajo del encabezado y cópialas.</li>
-  <li>En tu planilla, ve a la hoja <i>Movimientos</i>, haz clic en la columna A de la primera fila vacía y pega.</li>
-  <li>El stock se descuenta solo. Las hojas <i>Resumen</i>, <i>Caja</i> y <i>Detalle</i> son para tu control.</li></ol>
+  <li>En tu planilla, ve a la hoja <i>Movimientos</i>, haz clic en la columna A de la primera fila vacía y pega${fmt==='pyme'?' con <b>clic derecho → Pegar valores</b> (así se mantienen las listas y colores de tu planilla)':''}.</li>
+  <li>El stock se descuenta solo${fmt==='pyme'?', y el Panel, la Lista de compras y el ranking se actualizan con las ventas':''}. Las hojas <i>Resumen</i>, <i>Caja</i> y <i>Detalle</i> son para tu control.</li></ol>
   <p class="note" style="margin:6px 0 0">“Copiar filas” copia lo mismo como texto, para pegarlo directo en Excel o Google Sheets desde el celular.</p></details>
   <h2>Hoy</h2>
   <label for="ev">Evento o feria de hoy (en este teléfono)</label><input id="ev" value="${esc(L.event||'')}" placeholder="Ej: Feria navideña Plaza Ñuñoa">
+  ${fmt==='pyme'?`<label for="cn">Canal de venta (columna F de tu planilla)</label><input id="cn" list="cnl" value="${esc(canal())}"><datalist id="cnl">${['Feria','Local','WhatsApp','Instagram','Facebook','Página web','Mercado Libre','Otro'].map(c=>`<option value="${c}">`).join('')}</datalist>`:''}
   <p class="note">El evento y el medio de pago quedan en la columna Observación de cada fila.</p>
   <h2>Mi puesto</h2>
   <label for="bz">Nombre del negocio</label><input id="bz" value="${esc(P.name)}" ${own?'':'disabled'}>
   <label for="fmt">Tu planilla es</label>
-  <select id="fmt" ${own?'':'disabled'}><option value="simple" ${fmt==='simple'?'selected':''}>Control de Inventario Simple</option><option value="pro" ${fmt==='pro'?'selected':''}>Control de Inventario Pro</option></select>
+  <select id="fmt" ${own?'':'disabled'}><option value="pyme" ${fmt==='pyme'?'selected':''}>Control de Inventario y Ventas Pyme (v2)</option><option value="simple" ${fmt==='simple'?'selected':''}>Control de Inventario Simple</option><option value="pro" ${fmt==='pro'?'selected':''}>Control de Inventario Pro</option></select>
   <h2>Teléfonos del puesto</h2>
   ${mem.map(m=>`<div class="prod"><div><b>${esc(m.e)}</b><div class="note">${m.r==='owner'?'Dueño':'Vendedor'}${m.u===user.uid?' · tú':''}</div></div>${own&&m.r!=='owner'?`<button data-kick="${esc(m.u)}" style="min-height:40px">Quitar</button>`:''}</div>`).join('')}
   ${own?'<div class="row" style="margin-top:10px"><button class="sec" data-invite>Invitar otro teléfono</button></div>':''}
@@ -266,6 +268,7 @@ function rExportar(){
   <p class="note">${esc(user.email||'')} · Tus ventas se guardan en la nube y en este teléfono. Si estás sin señal, se suben solas cuando vuelve.</p>
   <div class="row"><button data-switch>Cambiar de puesto</button><button data-logout>Cerrar sesión</button></div>`;
   $('#ev').addEventListener('change',e=>{L.event=e.target.value.trim();saveL();header()});
+  $('#cn')?.addEventListener('change',e=>{L.canal=e.target.value.trim();saveL()});
   if(own){
     $('#bz').addEventListener('change',e=>{const n=e.target.value.trim();if(n)F.updateDoc(dref('puestos',P.id),{name:n}).catch(fail)});
     $('#fmt').addEventListener('change',e=>{F.updateDoc(dref('puestos',P.id),{format:e.target.value}).catch(fail)});
@@ -423,11 +426,14 @@ function movRows(sales,fmt){
   sales.forEach(s=>s.lines.forEach(l=>{
     const obs='Venta'+(s.event?' '+s.event:'')+' · '+s.pay;
     const d=new Date(s.t),date=new Date(d.getFullYear(),d.getMonth(),d.getDate());
-    rows.push(fmt==='pro'?[date,'Salida',l.code,l.name,l.qty,null,s.doc,obs]:[date,'Salida',l.code,l.name,l.qty,obs]);
+    rows.push(fmt==='pyme'?[date,xcode(l.code),l.name,'Salida',l.qty,canal(),l.price,s.doc,obs]:fmt==='pro'?[date,'Salida',l.code,l.name,l.qty,null,s.doc,obs]:[date,'Salida',l.code,l.name,l.qty,obs]);
   }));
   return rows;
 }
-const HEAD={simple:['Fecha','Tipo','Código','Producto','Cantidad','Observación'],pro:['Fecha','Tipo','Código','Producto','Cantidad','Costo unitario (solo entradas)','Documento','Observación']};
+/* Código numérico en la planilla (ej. 1001) debe pegarse como número para que BUSCARV/COINCIDIR lo encuentre */
+const xcode=c=>/^[1-9]\d{0,14}$/.test(String(c))?+c:c;
+const canal=()=>L.canal||'Feria';
+const HEAD={pyme:['Fecha','Código','Descripción','Tipo','Cantidad','Canal de venta','Precio unitario real (opcional)','N° documento','Observación'],simple:['Fecha','Tipo','Código','Producto','Cantidad','Observación'],pro:['Fecha','Tipo','Código','Producto','Cantidad','Costo unitario (solo entradas)','Documento','Observación']};
 
 function buildWorkbook(sales){
   const fmt=P.format||'simple',mov=[HEAD[fmt],...movRows(sales,fmt)];
@@ -440,7 +446,8 @@ function buildWorkbook(sales){
   if(!cs.length)caja.push(['Sin cuadre de caja registrado']);
   const det=[['N° venta','Fecha','Hora','Evento','Medio de pago','Código','Producto','Cantidad','Precio unitario','Subtotal','Vendedor']];
   sales.forEach(s=>s.lines.forEach(l=>{const d=new Date(s.t);det.push([s.doc,new Date(d.getFullYear(),d.getMonth(),d.getDate()),hhmm(s.t),s.event||'',s.pay,l.code,l.name,l.qty,l.price,l.qty*l.price,s.by||''])}));
-  return XLSX.write([{name:'Movimientos',rows:mov,widths:fmt==='pro'?[12,9,10,30,10,14,13,40]:[12,9,10,30,10,40]},{name:'Resumen',rows:res,widths:[14,30,12,14]},{name:'Caja',rows:caja,widths:[22,22,12,12,12,12,14,10]},{name:'Detalle',rows:det,widths:[13,12,7,22,14,10,30,9,13,12,24]}]);
+  const movSheet=fmt==='pyme'?{name:'Movimientos',rows:mov,widths:[12,10,30,10,10,14,14,16,40],colStyles:[4,3,7,3,5,3,6,3,3]}:{name:'Movimientos',rows:mov,widths:fmt==='pro'?[12,9,10,30,10,14,13,40]:[12,9,10,30,10,40]};
+  return XLSX.write([movSheet,{name:'Resumen',rows:res,widths:[14,30,12,14]},{name:'Caja',rows:caja,widths:[22,22,12,12,12,12,14,10]},{name:'Detalle',rows:det,widths:[13,12,7,22,14,10,30,9,13,12,24]}]);
 }
 
 async function deliver(blob,name){
@@ -460,7 +467,7 @@ async function importFile(f){
     const sh=wb.find(s=>norm(s.name)==='productos')||wb[0];
     const rows=sh.rows,hi=rows.findIndex(r=>r&&r.some(v=>norm(v)==='codigo'));
     if(hi<0)throw new Error('No encontré la columna “Código” en la hoja '+sh.name);
-    const h=rows[hi].map(norm),col2=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}return -1};
+    const h=rows[hi].map(norm),col2=(...ns)=>{for(const n of ns){const i=h.indexOf(n);if(i>=0)return i}for(const n of ns){const i=h.findIndex(x=>x.startsWith(n+' ('));if(i>=0)return i}return -1};
     const c={code:col2('codigo'),name:col2('producto','nombre','descripcion'),cat:col2('categoria'),price:col2('precio de venta','precio'),stock:col2('stock actual'),stock0:col2('stock inicial')};
     const out=[];
     for(const r of rows.slice(hi+1)){if(!r)continue;const code=String(r[c.code]??'').trim();if(!code)continue;
@@ -474,7 +481,7 @@ async function importFile(f){
       const ops=list.map(p=>b=>b.set(dref('puestos',P.id,'productos',pidOf(p.code)),p));
       products.forEach(p=>{const id=pidOf(p.code);if(!keep.has(id))ops.push(b=>b.delete(dref('puestos',P.id,'productos',id)))});
       const upd={importedAt:Date.now()};
-      if(isOwner()){const fm=c.stock>=0&&h.includes('costo promedio')?'pro':(h.includes('stock minimo')?'simple':null);if(fm)upd.format=fm;
+      if(isOwner()){const fm=h.includes('dias que tarda el proveedor')||h.includes('precio de venta ($)')?'pyme':c.stock>=0&&h.includes('costo promedio')?'pro':(h.includes('stock minimo')?'simple':null);if(fm)upd.format=fm;
         ops.push(b=>b.update(dref('puestos',P.id),upd))}
       runOps(ops);toast('Catálogo cargado')});
   }catch(e){toast(e.message||'No se pudo leer el archivo')}
@@ -538,10 +545,10 @@ const XLSX=(()=>{
     ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${x(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd-mm-yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`]];
+    ['xl/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd-mm-yyyy"/><numFmt numFmtId="165" formatCode="#,##0;-#,##0;&quot;-&quot;"/><numFmt numFmtId="166" formatCode="$#,##0;-$#,##0;&quot;-&quot;"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF0000FF"/><name val="Arial"/></font><font><sz val="10"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF7D6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFD9D9D9"/></left><right style="thin"><color rgb="FFD9D9D9"/></right><top style="thin"><color rgb="FFD9D9D9"/></top><bottom style="thin"><color rgb="FFD9D9D9"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf fontId="1" applyFont="1"/><xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="164" fontId="2" fillId="2" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="165" fontId="2" fillId="2" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="166" fontId="2" fillId="2" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf fontId="3" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs></styleSheet>`]];
     sheets.forEach((s,i)=>{
-      const rows=s.rows.map((r,ri)=>`<row r="${ri+1}">${(r||[]).map((v,ci)=>{if(v==null||v==='')return'';const ref=colL(ci)+(ri+1),bold=ri===0||(s.name==='Resumen'&&(ri===0||r[0]==='Código'||r[0]==='Medio de pago'))?' s="2"':'';
-        if(v instanceof Date)return`<c r="${ref}" s="1"><v>${serial(v)}</v></c>`;
+      const rows=s.rows.map((r,ri)=>`<row r="${ri+1}">${(r||[]).map((v,ci)=>{if(v==null||v==='')return'';const ref=colL(ci)+(ri+1),cs=ri>0&&s.colStyles?s.colStyles[ci]:null,bold=ri===0||(s.name==='Resumen'&&(ri===0||r[0]==='Código'||r[0]==='Medio de pago'))?' s="2"':cs?` s="${cs}"`:'';
+        if(v instanceof Date)return`<c r="${ref}" s="${cs||1}"><v>${serial(v)}</v></c>`;
         if(typeof v==='number')return`<c r="${ref}"${bold}><v>${v}</v></c>`;
         return`<c r="${ref}" t="inlineStr"${bold}><is><t xml:space="preserve">${x(v)}</t></is></c>`}).join('')}</row>`).join('');
       const cols=s.widths?`<cols>${s.widths.map((w,ci)=>`<col min="${ci+1}" max="${ci+1}" width="${w}" customWidth="1"/>`).join('')}</cols>`:'';
